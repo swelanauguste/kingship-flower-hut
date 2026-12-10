@@ -224,24 +224,24 @@ class ProductionChecksTests(TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertJSONEqual(response.content, {'status': 'unavailable'})
 
-    @override_settings(SECURE_SSL_REDIRECT=True, SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), SECURE_REDIRECT_EXEMPT=[r'^healthz/$'], ALLOWED_HOSTS=['flower-hunt.kingship.info'])
+    @override_settings(SECURE_SSL_REDIRECT=True, SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), SECURE_REDIRECT_EXEMPT=[r'^healthz/$'], ALLOWED_HOSTS=['flower-hut.kingship.info'])
     def test_proxy_https_is_recognized_and_http_redirects(self):
-        response = self.client.get('/staff/login/', HTTP_HOST='flower-hunt.kingship.info')
+        response = self.client.get('/staff/login/', HTTP_HOST='flower-hut.kingship.info')
         self.assertEqual(response.status_code, 301)
-        self.assertEqual(response.headers['Location'], 'https://flower-hunt.kingship.info/staff/login/')
-        response = self.client.get('/staff/login/', HTTP_HOST='flower-hunt.kingship.info', HTTP_X_FORWARDED_PROTO='https')
+        self.assertEqual(response.headers['Location'], 'https://flower-hut.kingship.info/staff/login/')
+        response = self.client.get('/staff/login/', HTTP_HOST='flower-hut.kingship.info', HTTP_X_FORWARDED_PROTO='https')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.client.get('/healthz/', HTTP_HOST='flower-hunt.kingship.info').status_code, 200)
+        self.assertEqual(self.client.get('/healthz/', HTTP_HOST='flower-hut.kingship.info').status_code, 200)
 
-    @override_settings(SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), CSRF_TRUSTED_ORIGINS=['https://flower-hunt.kingship.info'], ALLOWED_HOSTS=['flower-hunt.kingship.info'], CSRF_COOKIE_SECURE=True)
+    @override_settings(SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), CSRF_TRUSTED_ORIGINS=['https://flower-hut.kingship.info'], ALLOWED_HOSTS=['flower-hut.kingship.info'], CSRF_COOKIE_SECURE=True)
     def test_csrf_accepts_public_https_origin_and_rejects_other_origins(self):
         from django.test import Client
         client = Client(enforce_csrf_checks=True)
-        headers = {'HTTP_HOST': 'flower-hunt.kingship.info', 'HTTP_X_FORWARDED_PROTO': 'https'}
+        headers = {'HTTP_HOST': 'flower-hut.kingship.info', 'HTTP_X_FORWARDED_PROTO': 'https'}
         client.get('/staff/login/', **headers)
         token = client.cookies['csrftoken'].value
         data = {'username': 'missing', 'password': 'invalid', 'csrfmiddlewaretoken': token}
-        response = client.post('/staff/login/', data, HTTP_ORIGIN='https://flower-hunt.kingship.info', **headers)
+        response = client.post('/staff/login/', data, HTTP_ORIGIN='https://flower-hut.kingship.info', **headers)
         self.assertEqual(response.status_code, 200)
         response = client.post('/staff/login/', data, HTTP_ORIGIN='https://example.com', **headers)
         self.assertEqual(response.status_code, 403)

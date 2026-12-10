@@ -2,7 +2,7 @@
 
 The checkout is `/home/kingship/kingship-flower-hunt` on `10.104.20.157`.
 
-Traffic: `https://flower-hunt.kingship.info` → Pangolin → existing Newt site `axis` → `flower-hunt-web:8080` on `shared-proxy` → Nginx → Gunicorn → SQLite.
+Traffic: `https://flower-hut.kingship.info` → Pangolin → existing Newt site `axis` → `flower-hunt-web:8080` on `shared-proxy` → Nginx → Gunicorn → SQLite.
 
 Only the gateway joins `shared-proxy`. No service publishes a host port. The app runs as UID 10001, the gateway as UID 101, with read-only root filesystems and writable volumes for runtime data. HTTP is redirected to HTTPS. Pangolin supplies TLS and overwrites the forwarded scheme; the private gateway preserves it for Django’s secure cookies and CSRF checks. Do not publish Gunicorn directly.
 
@@ -30,7 +30,7 @@ Create the shop owner interactively; no production password is shipped or genera
 docker compose exec app python manage.py createsuperuser
 ```
 
-Sign in at `https://flower-hunt.kingship.info/staff/`. The owner can add staff through `/admin/`.
+Sign in at `https://flower-hut.kingship.info/staff/`. The owner can add staff through `/admin/`.
 
 ## Persistent data
 
@@ -69,7 +69,7 @@ docker compose run --rm --no-deps -e DJANGO_DEBUG=true -e SQLITE_PATH=/tmp/test-
 docker compose up -d --wait
 docker compose ps
 docker compose exec app python manage.py check --deploy
-curl --fail https://flower-hunt.kingship.info/healthz/
+curl --fail https://flower-hut.kingship.info/healthz/
 ```
 
 Tests use a temporary test database and do not change store data. The health endpoint checks that the product table is readable, and returns no customer or staff data.
@@ -80,7 +80,7 @@ For an application rollback, restore the previous `IMAGE_TAG` in `.env` and run 
 
 ## SEO and superuser insights
 
-This release adds `/sitemap.xml`, `/robots.txt`, canonical/social metadata, product structured data and a lowercase `kingship` footer credit. Search engines still need to discover and crawl the pages. Submit `https://flower-hunt.kingship.info/sitemap.xml` through your Search Console account if you use one.
+This release adds `/sitemap.xml`, `/robots.txt`, canonical/social metadata, product structured data and a lowercase `kingship` footer credit. Search engines still need to discover and crawl the pages. Submit `https://flower-hut.kingship.info/sitemap.xml` through your Search Console account if you use one.
 
 The usage/health dashboard is at `/staff/insights/` and is **superuser-only**. Ordinary flower-management staff cannot read it or its HTMX responses. Create the owner using `docker compose exec app python manage.py createsuperuser`; no default credentials are shipped.
 

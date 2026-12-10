@@ -29,7 +29,7 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', BASE_DIR / 'media'))
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 WHATSAPP_NUMBER = os.environ.get('WHATSAPP_NUMBER', '17582845648')
-SITE_URL = os.environ.get('SITE_URL', 'https://flower-hunt.kingship.info').rstrip('/')
+SITE_URL = os.environ.get('SITE_URL', 'https://flower-hut.kingship.info').rstrip('/')
 INSIGHTS_ENABLED = os.environ.get('INSIGHTS_ENABLED', 'true').lower() == 'true'
 INSIGHTS_RETENTION_DAYS = 90
 GEOIP_DATABASE_PATH = Path(os.environ.get('GEOIP_DATABASE_PATH', BASE_DIR / 'geoip' / 'City.mmdb'))
@@ -42,7 +42,7 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    CSRF_TRUSTED_ORIGINS = [value.strip() for value in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', 'https://flower-hunt.kingship.info').split(',') if value.strip()]
+    CSRF_TRUSTED_ORIGINS = [value.strip() for value in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', 'https://flower-hut.kingship.info').split(',') if value.strip()]
     # Only the private gateway reaches Gunicorn. It preserves Pangolin's
     # X-Forwarded-Proto and the application is never published directly.
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

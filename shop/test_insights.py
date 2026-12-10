@@ -31,7 +31,7 @@ class SEOTests(TestCase):
 
     def test_home_has_canonical_social_metadata_and_lowercase_credit(self):
         response = self.client.get('/')
-        self.assertContains(response, '<link rel="canonical" href="https://flower-hunt.kingship.info/">')
+        self.assertContains(response, '<link rel="canonical" href="https://flower-hut.kingship.info/">')
         self.assertContains(response, 'property="og:title"')
         self.assertContains(response, 'name="twitter:card"')
         self.assertContains(response, 'href="https://kingship.info"')
@@ -63,10 +63,10 @@ class SEOTests(TestCase):
         self.assertEqual(response.status_code, 200)
         urls = [node.text for node in ET.fromstring(response.content).iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
         self.assertEqual(len(urls), 6)
-        self.assertIn('https://flower-hunt.kingship.info/flowers/FH-004/', urls)
+        self.assertIn('https://flower-hut.kingship.info/flowers/FH-004/', urls)
         self.assertFalse(any('/staff/' in url or '/go/' in url for url in urls))
         self.assertContains(self.client.get('/robots.txt'), 'Disallow: /staff/')
-        self.assertContains(self.client.get('/robots.txt'), 'Sitemap: https://flower-hunt.kingship.info/sitemap.xml')
+        self.assertContains(self.client.get('/robots.txt'), 'Sitemap: https://flower-hut.kingship.info/sitemap.xml')
 
     def test_filtered_pages_private_pages_and_errors_are_not_indexed(self):
         response = self.client.get('/', {'q': 'roses'})
@@ -190,7 +190,7 @@ class MonitoringTests(TestCase):
             result = probe_store()
         self.assertTrue(result.healthy)
         self.assertEqual(fetch.call_count, 2)
-        self.assertEqual(fetch.call_args_list[0].args[0].full_url, 'https://flower-hunt.kingship.info/healthz/')
+        self.assertEqual(fetch.call_args_list[0].args[0].full_url, 'https://flower-hut.kingship.info/healthz/')
 
     def test_monitor_detects_login_or_maintenance_page(self):
         with patch('shop.monitoring.urlopen', side_effect=[self.response(b'{"status":"ok"}'), self.response(b'<body>Sign in</body>')]):
