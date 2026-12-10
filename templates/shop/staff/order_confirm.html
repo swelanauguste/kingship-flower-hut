@@ -1,0 +1,5 @@
+{% extends 'shop/staff/base.html' %}{% block staff_content %}
+<a class="staff-back" href="{% url 'shop:staff-enquiry-detail' enquiry.pk %}">Back to {{ enquiry.reference }}</a>
+<div class="staff-heading"><div><span class="eyebrow">CONFIRM THE ARRANGEMENTS</span><h1>Make it an order.</h1><p>{{ enquiry.customer_name }} · {{ enquiry.product_name }} × {{ enquiry.quantity }}</p></div></div>
+<div class="insights-box"><p>Check availability and the customer’s contact details before confirming. The order preserves these enquiry details and the price agreed below. Later enquiry or catalogue edits do not change it.</p><form method="post" class="staff-form">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}<div class="form-field{% if field.name == 'availability_confirmed' %} checkbox-field{% endif %}">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}{{ field.errors }}</div>{% endif %}{% endfor %}<button class="button" type="submit">Confirm order</button></form></div>
+{% endblock %}

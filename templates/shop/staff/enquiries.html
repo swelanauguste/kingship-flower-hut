@@ -1,6 +1,6 @@
 {% extends 'shop/staff/base.html' %}
 {% block staff_content %}
 <div class="staff-heading"><div><span class="eyebrow">FROM HELLO TO A LOVELY HANDOVER</span><h1>Your enquiries.</h1><p>Record customer conversations and keep every little detail on track.</p></div><a class="button" href="{% url 'shop:staff-enquiry-create' %}">Record an enquiry <span>＋</span></a></div>
-<p class="tracking-intro">Add an enquiry after hearing from the customer. Website drafts and WhatsApp link opens do not create a record or confirm an order.</p>
+<p class="tracking-intro">Website submissions arrive here automatically. Add phone or in-person enquiries yourself. Confirm availability and the agreed price to create an order. Converted enquiries are kept in All enquiries.</p>
 {% include 'shop/staff/partials/enquiry_list.html' %}
 {% endblock %}

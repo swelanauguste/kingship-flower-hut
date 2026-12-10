@@ -1,6 +1,6 @@
 # Flower Hut
 
-A Django storefront with Alpine.js interactions and HTMX catalogue filtering. Customers enquire directly on WhatsApp; there is no checkout or online payment system.
+A Django storefront with Alpine.js interactions and HTMX catalogue filtering. Customers submit enquiries online or call Flower Hut. Staff confirm orders and record manual payments; there is no online payment processing.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ python manage.py createsuperuser
 
 Sign in at http://127.0.0.1:8000/admin/ to add arrangements, upload photos, edit descriptions and prices, set occasion, and manage availability. Mark one available product as featured to use it in the homepage hero. New products appear automatically. A product without a photo shows a flower placeholder. Product names and descriptions were drafted from the reference photos and can be edited.
 
-WhatsApp messages go to **+1 758 284 5648**, with the item code, name and price prefilled. Customers manually send the message in WhatsApp. Availability, custom requests, collection/delivery, and payment are confirmed in that conversation.
+Customers can call **+1 758 284 5648** or submit an enquiry on the website. Staff confirm availability, the agreed total and collection/delivery arrangements before creating an order.
 
 ## Verify
 
@@ -64,7 +64,7 @@ Public pages include canonical URLs, unique descriptions, Open Graph/Twitter met
 
 **Only active superusers** can open `/staff/insights/`, including its HTMX responses. Ordinary staff receive HTTP 403 and do not see the menu link. Flower management remains available to active staff.
 
-The dashboard shows page views, popular flowers, WhatsApp link opens, search/filter interactions, broad referrer/device categories, daily trends, application response times, HTTP errors, uptime samples, latest backup time, and free disk space. Counts are interactions, not unique visitors, messages sent, or completed orders. Counting begins when this release is deployed; there is no historical backfill. Usage statistics exclude signed-in staff, recognised bots, Do Not Track and Global Privacy Control requests. Referrer categories are based on individual page requests, not visitor attribution. Some bots can evade user-agent detection.
+The dashboard shows page views, popular flowers, successful enquiry submissions, search/filter interactions, broad referrer/device categories, daily trends, application response times, HTTP errors, uptime samples, latest backup time, and free disk space. Counts are interactions, not unique visitors or completed orders. Historic WhatsApp-open aggregates remain stored but are not included in submission counts. Counting begins when this release is deployed; there is no historical backfill. Usage statistics exclude signed-in staff, recognised bots, Do Not Track and Global Privacy Control requests. Referrer categories are based on individual page requests, not visitor attribution. Some bots can evade user-agent detection.
 
 Analytics use daily aggregates in SQLite, without analytics cookies, visitor identifiers, raw IP addresses, full user-agent strings, referring URLs or search text. Public details are available at `/privacy/`. Operational metrics include protected routes but store only route names, status codes, counts and timing totals. Live data is automatically pruned after 90 days by the monitor service; recovery backups have their separate retention.
 
@@ -102,37 +102,34 @@ python manage.py update_geoip
 
 Local loopback/private requests show unknown locations. Do not trust arbitrary forwarded headers to simulate real visitors.
 
-## Local WhatsApp enquiry form
+## Website enquiries, orders and manual payments (local)
 
-Product cards and product pages now open a short enquiry form. Customers choose a preferred date, collection or delivery, an optional card message, and a town/area when requesting delivery. The next step shows an editable WhatsApp draft; the final button opens WhatsApp, where the customer chooses whether to send it. Availability, final price and delivery options are confirmed in the chat. Enquiry details are processed in POST requests and are not saved in the site's database or analytics.
+Customers choose **Submit enquiry** on a flower, or visit `/enquire/` for a custom request. The form collects name, phone, quantity, preferred date, collection/delivery area, card message and optional request notes. Review and edit are private POST requests. Only the final **Submit enquiry** saves a staff record and displays its `ENQ-00001` reference. This does not reserve flowers or confirm an order. **Call Flower Hut** uses `tel:+17582845648` (configurable with `STORE_PHONE`). Legacy WhatsApp links redirect to the website; no customer messaging is sent.
 
-For local testing, seed the reference arrangements without overwriting existing edits:
+Essential sessions bind submission keys to the browser, prevent repeat submissions and keep confirmation references private. CSRF, a hidden spam trap and a five-submissions-per-session/hour limit protect the form. This is basic abuse protection; a fresh session can bypass the limit. Enquiry contents do not enter anonymous analytics. The usage dashboard counts successful submissions rather than historic WhatsApp opens and remains superuser-only.
+
+Active staff use `/staff/enquiries/` to follow up website, phone and in-person requests. The default queue excludes enquiries already converted to orders; All enquiries retains them. Notes and revision-checked edits keep an actor/time history. Existing enquiries and their statuses remain intact after migration; they are never automatically treated as orders or paid.
+
+From an enquiry, **Confirm & create order** requires a customer phone number, agreed date, total including delivery, full delivery address for delivery, and explicit availability/contact/price confirmation. Conversion is atomic and creates exactly one `ORD-00001` per enquiry. Order details are snapshots: catalogue or enquiry edits do not change the agreement. For a changed agreement, preserve the old order, record the reason, and create a new enquiry/order.
+
+`/staff/orders/` supports customer/item/reference search, order status filters, payment balance filters and pagination. Order statuses are **Confirmed → Preparing → Ready → Completed**, or **Cancelled** with a required reason. Staff can adjust preparation stages; closed orders cannot be reopened. Order status and payment status are independent: an order may be confirmed with a deposit or completed with a balance outstanding.
+
+Record money already received using **Cash**, **Bank transfer** or **Other**, with date, receipt/reference and notes. Amounts use decimal EC dollars. Positive payments up to the current balance are accepted, including deposits; negative, future-dated, duplicate, stale or excess payments are rejected. Payments can be added after completion to settle an outstanding balance, but not after cancellation. No funds are collected or transferred. There is no payment edit/delete action.
+
+Superusers can void a **recording error** with a reason; the original amount, method, reference, actor and date stay visible alongside the correction and approver. This is not a refund. Cancellation does not erase receipts or return money; cancelled orders with receipts show a refund-review notice. Actual refunds and numbered invoices/PDFs are the next phase and are not implemented in this release. Do not use payment voids to represent returned money. Do not record card numbers or bank credentials in notes.
+
+For local testing:
 
 ```sh
 python manage.py migrate
 python manage.py seed_products
+python manage.py seed_staff_enquiries
+python manage.py seed_orders
 python manage.py runserver 8009
 ```
 
-Open `/flowers/FH-002/enquire/?demo=collection` or `/flowers/FH-002/enquire/?demo=delivery`. The local example links fill a date seven days ahead and fictional card text; the delivery example uses Castries as the area. Example links and prefilled demo values are available only with `DJANGO_DEBUG=true`. Review and Edit stay on the website; only Open WhatsApp leaves it. Merely reviewing a draft does not increment WhatsApp-open analytics.
+Use an existing active staff account (or create one with `python manage.py createsuperuser`). The order seed adds three clearly labelled fictional examples: unpaid, partially paid and paid. It preserves records when rerun and refuses production (`DJANGO_DEBUG=false`). No real customer contact numbers are seeded. To test conversion yourself, add a fictional test phone to an unconverted demo enquiry. `/flowers/FH-002/enquire/?demo=collection` or `?demo=delivery` prefills a local form only with DEBUG enabled; the final submission still requires an explicit click.
 
-Run `python manage.py test` to verify date validation, conditional delivery requirements, editing, CSRF protection, message encoding, current prices, and unavailable arrangements. Tests inspect redirects without contacting WhatsApp. No database migration is needed for the enquiry feature. The gateway configuration includes larger response-header buffers for long Unicode WhatsApp drafts when this local change is deployed later.
+Migration `0006` adds website submission metadata and the order/payment tables without removing existing data. Apply it locally before testing. Production deployment must back up SQLite and uploads, rebuild the image, and run migrations using the existing deployment process; never seed demo records in production. This feature is local until explicitly deployed.
 
-## Staff enquiry tracking (local)
-
-Active staff can open `/staff/enquiries/` from the **Enquiries** menu. Record enquiries manually after a customer contacts the shop; website drafts and WhatsApp opens do not create records or confirm orders. The separate Usage & health dashboard remains superuser-only.
-
-Each record includes a stable `ENQ-00001` reference, customer name and optional WhatsApp number, catalogue flower or custom request, quantity, preferred date, delivery/collection details, card message, optional quoted total, and staff notes. Statuses are **New → Confirmed → Ready → Completed**, with **Cancelled** for requests that will not proceed. Staff can reopen or correct a status, and history records the actor and change. No messages or payments are sent automatically.
-
-The list defaults to open enquiries and supports customer/phone/item/reference search, status and due-date filters, and pagination. Past dates are allowed for backfilling; only open enquiries with past dates are flagged overdue. Product names/codes are snapshotted so records remain understandable if catalogue flowers change or are deleted. Concurrent edits and status updates use revision checks; stale submissions do not overwrite newer work.
-
-Apply the migration and create fictional local samples:
-
-```sh
-python manage.py migrate
-python manage.py seed_staff_enquiries
-```
-
-This seeds six clearly labelled demo enquiries covering all statuses, a custom arrangement and an overdue follow-up. No customer phone numbers are seeded. The command refuses to run with `DJANGO_DEBUG=false` and preserves edits when repeated.
-
-Customer enquiries and notes are private staff records, distinct from anonymous usage analytics. They are included in SQLite backups and are not removed by the 90-day analytics pruning job. There is no hard-delete action in the staff UI; use Cancelled to close an enquiry that will not proceed. Access requires an active staff login, CSRF protects changes, and staff pages are not indexed or cached.
+Customer enquiries, order agreements, payment receipts and history are private staff records included in database backups. They are separate from anonymous usage analytics and are not pruned by the 90-day analytics retention job. Staff pages require active staff access and use no-store/noindex responses. History is retained by the application; it is not a tamper-proof accounting ledger for database administrators.

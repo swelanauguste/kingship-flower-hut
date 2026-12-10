@@ -6,7 +6,7 @@ from django.utils.html import strip_tags
 from django.utils.safestring import mark_safe
 
 HOME_TITLE = 'Flower Hut | Flowers & Gift Arrangements in Saint Lucia'
-HOME_DESCRIPTION = 'Find a thoughtful flower arrangement for birthdays, celebrations, romance and just because. Browse Flower Hut in Saint Lucia and enquire on WhatsApp.'
+HOME_DESCRIPTION = 'Find a thoughtful flower arrangement for birthdays, celebrations, romance and just because. Browse Flower Hut in Saint Lucia and submit an enquiry online or call us.'
 
 
 def absolute(path='/'):
@@ -30,7 +30,7 @@ def homepage_seo(request, hero=None):
     data.update(canonical=absolute('/'), robots='noindex, follow' if request.GET else 'index, follow')
     if hero and hero.image_url:
         data['image'] = absolute(hero.image_url)
-    business = {'@type': 'Florist', '@id': absolute('/#business'), 'name': 'Flower Hut', 'url': absolute('/'), 'telephone': '+' + settings.WHATSAPP_NUMBER, 'image': data['image'], 'areaServed': {'@type': 'Country', 'name': 'Saint Lucia'}}
+    business = {'@type': 'Florist', '@id': absolute('/#business'), 'name': 'Flower Hut', 'url': absolute('/'), 'telephone': '+' + settings.STORE_PHONE, 'image': data['image'], 'areaServed': {'@type': 'Country', 'name': 'Saint Lucia'}}
     site = {'@type': 'WebSite', '@id': absolute('/#website'), 'url': absolute('/'), 'name': 'Flower Hut', 'publisher': {'@id': absolute('/#business')}, 'creator': {'@type': 'Organization', 'name': 'kingship', 'url': 'https://kingship.info'}}
     data['schema'] = safe_schema({'@context': 'https://schema.org', '@graph': [business, site]})
     return data

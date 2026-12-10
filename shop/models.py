@@ -1,4 +1,4 @@
-from urllib.parse import urlencode
+from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
@@ -18,7 +18,7 @@ class Product(models.Model):
         LOVE = 'love', 'Love & romance'
         CELEBRATION = 'celebration', 'Celebrations'
 
-    code = models.CharField(max_length=24, unique=True, editable=False, help_text='Automatically assigned item number for WhatsApp enquiries.')
+    code = models.CharField(max_length=24, unique=True, editable=False, help_text='Automatically assigned item number.')
     name = models.CharField(max_length=120)
     description = models.TextField()
     price = models.DecimalField(max_digits=9, decimal_places=2, validators=[MinValueValidator(0)])
@@ -69,11 +69,6 @@ class Product(models.Model):
     @property
     def photo_style(self):
         return '' if self.image else self.image_style
-
-    @property
-    def whatsapp_url(self):
-        message = f'Hi Flower Hut! I’d like to enquire about item {self.code} — {self.name} (EC${self.price:.2f}). Is it available?'
-        return f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": message})}'
 
     @property
     def enquiry_url(self):
@@ -159,6 +154,8 @@ class StaffEnquiry(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     demo_key = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
+    submission_key = models.UUIDField(unique=True, null=True, blank=True, editable=False)
+    source = models.CharField(max_length=12, choices=[('staff', 'Staff'), ('website', 'Website')], default='staff', editable=False)
 
     class Meta:
         ordering = ['-updated_at', '-pk']
@@ -178,14 +175,13 @@ class StaffEnquiry(models.Model):
         return self.is_open and self.preferred_date is not None and self.preferred_date < timezone.localdate()
 
     @property
-    def customer_whatsapp_url(self):
+    def customer_call_url(self):
         if not self.customer_phone:
             return ''
         digits = self.customer_phone.lstrip('+')
         if not digits.isascii() or not digits.isdigit() or not 8 <= len(digits) <= 15 or digits.startswith('0'):
             return ''
-        text = f'Hi {self.customer_name}, this is Flower Hut, following up on enquiry {self.reference} for {self.product_name}.'
-        return f'https://wa.me/{digits}?{urlencode({"text": text})}'
+        return f'tel:+{digits}'
 
     def __str__(self):
         return f'{self.reference} · {self.customer_name}'
@@ -200,3 +196,87 @@ class EnquiryActivity(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-pk']
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        CONFIRMED = 'confirmed', 'Confirmed'
+        PREPARING = 'preparing', 'Preparing'
+        READY = 'ready', 'Ready'
+        COMPLETED = 'completed', 'Completed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    enquiry = models.OneToOneField(StaffEnquiry, on_delete=models.PROTECT, related_name='order')
+    customer_name = models.CharField(max_length=120)
+    customer_phone = models.CharField(max_length=20)
+    product_code = models.CharField(max_length=24, blank=True)
+    product_name = models.CharField(max_length=120)
+    quantity = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    fulfilment = models.CharField(max_length=12, choices=StaffEnquiry.Fulfilment.choices)
+    preferred_date = models.DateField()
+    delivery_address = models.TextField(max_length=1000, blank=True)
+    card_message = models.TextField(max_length=500, blank=True)
+    request_details = models.TextField(max_length=2000, blank=True)
+    agreed_total = models.DecimalField(max_digits=9, decimal_places=2, validators=[MinValueValidator(0)])
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
+    revision = models.PositiveIntegerField(default=1, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['preferred_date', '-pk']
+        constraints = [models.CheckConstraint(condition=models.Q(agreed_total__gte=0), name='order_total_nonnegative')]
+
+    @property
+    def reference(self):
+        return f'ORD-{self.pk:05d}'
+
+    @property
+    def paid_total(self):
+        if 'received' in self.__dict__:
+            return self.received
+        return self.payments.filter(void__isnull=True).aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+
+    @property
+    def balance(self):
+        return self.agreed_total - self.paid_total
+
+    @property
+    def payment_status(self):
+        if self.balance == 0:
+            return 'Paid'
+        return 'Part paid' if self.paid_total else 'Unpaid'
+
+
+class OrderActivity(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name='activity')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+
+class Payment(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name='payments')
+    amount = models.DecimalField(max_digits=9, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    method = models.CharField(max_length=12, choices=[('cash', 'Cash'), ('bank', 'Bank transfer'), ('other', 'Other')])
+    received_on = models.DateField()
+    reference = models.CharField(max_length=120, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    submission_key = models.UUIDField(unique=True, editable=False)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name='payment_amount_positive')]
+
+
+class PaymentVoid(models.Model):
+    """Correct a recording error without rewriting the original payment. Not a refund."""
+    payment = models.OneToOneField(Payment, on_delete=models.PROTECT, related_name='void')
+    reason = models.CharField(max_length=500)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)

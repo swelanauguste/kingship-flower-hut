@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
-from .models import Product, StaffEnquiry
+from .models import Product, StaffEnquiry, Order, Payment
 
 
 class StaffAuthenticationForm(AuthenticationForm):
@@ -34,7 +34,7 @@ class EnquiryForm(forms.Form):
         label='Preferred date',
         input_formats=['%Y-%m-%d'],
         widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
-        help_text='We’ll confirm availability for your chosen date on WhatsApp.',
+        help_text='We’ll call you to confirm availability for your chosen date.',
     )
     fulfilment = forms.ChoiceField(
         label='How would you like to receive your flowers?',
@@ -45,7 +45,7 @@ class EnquiryForm(forms.Form):
     delivery_area = forms.CharField(
         label='Delivery town or area', required=False, max_length=120,
         widget=forms.TextInput(attrs={'placeholder': 'For example, Castries', ':required': "fulfilment === 'delivery'", ':disabled': "fulfilment !== 'delivery'"}),
-        help_text='A town or area is enough. We’ll confirm delivery options and any charge in the chat.',
+        help_text='A town or area is enough. We’ll confirm delivery options and any charge when we call.',
     )
     card_message = forms.CharField(
         label='Card message', required=False, max_length=500,
@@ -73,23 +73,6 @@ class EnquiryForm(forms.Form):
             data['delivery_area'] = ''
         return data
 
-    def message_for(self, product):
-        if not self.is_valid():
-            raise ValueError('Validate the enquiry before building a message.')
-        data = self.cleaned_data
-        lines = [
-            'Hi Flower Hut! I’d like to enquire about:', '',
-            f'Item: {product.code}', f'Arrangement: {product.name}',
-            f'Listed price: EC${product.price:.2f}',
-            f'Preferred date: {data["preferred_date"].strftime("%A, %d %B %Y")}',
-            f'Receiving flowers: {dict(self.fields["fulfilment"].choices)[data["fulfilment"]]}',
-        ]
-        if data['fulfilment'] == 'delivery':
-            lines.append(f'Delivery area: {data["delivery_area"]}')
-        if data.get('card_message'):
-            lines.extend(['', 'Card message:', data['card_message']])
-        lines.extend(['', 'Please confirm availability, the final price and collection or delivery arrangements for my preferred date.'])
-        return '\n'.join(lines)
 
 
 class StaffEnquiryForm(forms.ModelForm):
@@ -98,7 +81,7 @@ class StaffEnquiryForm(forms.ModelForm):
     class Meta:
         model = StaffEnquiry
         fields = ['customer_name', 'customer_phone', 'product', 'quantity', 'preferred_date', 'fulfilment', 'delivery_area', 'card_message', 'request_details', 'quoted_total', 'status']
-        labels = {'customer_name': 'Customer name', 'customer_phone': 'Customer WhatsApp number', 'product': 'Flower arrangement', 'quoted_total': 'Quoted total (EC$)', 'request_details': 'Customer request / custom arrangement'}
+        labels = {'customer_name': 'Customer name', 'customer_phone': 'Customer phone number', 'product': 'Flower arrangement', 'quoted_total': 'Quoted total (EC$)', 'request_details': 'Customer request / custom arrangement'}
         help_texts = {'customer_phone': 'Optional. Use the customer’s international number, including + and country code. Seven-digit numbers use Saint Lucia (+1 758).', 'product': 'Optional for custom arrangements. Listed availability does not reserve flowers.', 'preferred_date': 'Leave blank if the customer has not chosen a date. Past dates are allowed for backfilling enquiries.', 'quoted_total': 'Optional. Record the total quoted in the conversation; payment is handled separately.', 'card_message': 'Optional · up to 500 characters.'}
         widgets = {'preferred_date': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}), 'card_message': forms.Textarea(attrs={'rows': 3}), 'request_details': forms.Textarea(attrs={'rows': 4}), 'quantity': forms.NumberInput(attrs={'min': 1, 'max': 99}), 'quoted_total': forms.NumberInput(attrs={'min': 0, 'step': '0.01'})}
 
@@ -116,7 +99,7 @@ class StaffEnquiryForm(forms.ModelForm):
         if not value:
             return ''
         if any(character not in '+0123456789 ()-' for character in value) or ('+' in value and not value.startswith('+')) or value.count('+') > 1:
-            raise ValidationError('Enter a valid WhatsApp number using digits and an optional leading +.')
+            raise ValidationError('Enter a valid phone number using digits and an optional leading +.')
         digits = ''.join(character for character in value if character.isdigit())
         if not value.startswith('+') and len(digits) == 7:
             digits = '1758' + digits
@@ -150,3 +133,76 @@ class StaffEnquiryStatusForm(forms.Form):
 
 class StaffEnquiryNoteForm(forms.Form):
     body = forms.CharField(max_length=2000, label='Add a staff note', widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'A follow-up, customer preference, or preparation update…'}))
+
+
+class CustomerEnquiryForm(EnquiryForm):
+    customer_name = forms.CharField(max_length=120, label='Your name', widget=forms.TextInput(attrs={'autocomplete': 'name'}))
+    customer_phone = forms.CharField(max_length=30, label='Phone number', widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel'}), help_text='Flower Hut will call you to confirm your request.')
+    quantity = forms.IntegerField(min_value=1, max_value=99, initial=1)
+    request_details = forms.CharField(required=False, max_length=2000, label='Anything else we should know?', widget=forms.Textarea(attrs={'rows': 3}))
+    submission_key = forms.UUIDField(widget=forms.HiddenInput)
+    website = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.order_fields(['customer_name', 'customer_phone', 'quantity', 'preferred_date', 'fulfilment', 'delivery_area', 'card_message', 'request_details', 'submission_key', 'website'])
+
+    def clean_customer_phone(self):
+        return StaffEnquiryForm.clean_customer_phone(self)
+
+    def clean_website(self):
+        if self.cleaned_data['website']:
+            raise ValidationError('Please leave this field empty.')
+        return ''
+
+
+class OrderConfirmationForm(forms.Form):
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    agreed_total = forms.DecimalField(max_digits=9, decimal_places=2, min_value=0, label='Agreed total (EC$)', help_text='Include all flowers and any delivery charge.')
+    preferred_date = forms.DateField(label='Agreed collection / delivery date', widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+    fulfilment = forms.ChoiceField(choices=StaffEnquiry.Fulfilment.choices)
+    delivery_address = forms.CharField(required=False, max_length=1000, widget=forms.Textarea(attrs={'rows': 3}), help_text='Full delivery address and directions, confirmed with the customer.')
+    availability_confirmed = forms.BooleanField(label='I have confirmed availability, contact details and the agreed price with the customer.')
+
+    def clean(self):
+        data = super().clean()
+        if data.get('fulfilment') == 'delivery' and not data.get('delivery_address'):
+            self.add_error('delivery_address', 'Confirm the full delivery address.')
+        if data.get('fulfilment') == 'collection':
+            data['delivery_address'] = ''
+        return data
+
+
+class OrderStatusForm(forms.Form):
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    status = forms.ChoiceField(choices=Order.Status.choices, label='Order status')
+    reason = forms.CharField(required=False, max_length=1000, label='Reason / preparation note', widget=forms.Textarea(attrs={'rows': 3}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get('status') == 'cancelled' and not data.get('reason'):
+            self.add_error('reason', 'Record the reason for cancellation.')
+        return data
+
+
+class PaymentForm(forms.ModelForm):
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    submission_key = forms.UUIDField(widget=forms.HiddenInput)
+
+    class Meta:
+        model = Payment
+        fields = ['amount', 'method', 'received_on', 'reference', 'note']
+        labels = {'amount': 'Amount received (EC$)', 'reference': 'Receipt / bank reference', 'received_on': 'Date received'}
+        widgets = {'received_on': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}), 'note': forms.Textarea(attrs={'rows': 2})}
+
+    def clean_received_on(self):
+        from django.utils import timezone
+        value = self.cleaned_data['received_on']
+        if value > timezone.localdate():
+            raise ValidationError('Only record payments already received.')
+        return value
+
+
+class PaymentVoidForm(forms.Form):
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    reason = forms.CharField(max_length=500, label='Reason for correcting this payment recording', widget=forms.Textarea(attrs={'rows': 3}))

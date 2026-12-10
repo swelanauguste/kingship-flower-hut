@@ -1,148 +1,111 @@
 from datetime import timedelta
 from io import StringIO
-from urllib.parse import parse_qs, urlsplit
-from django.conf import settings
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
-from .forms import EnquiryForm
-from .models import LocationDaily, Product, RequestDaily, UsageDaily
-
-BROWSER = 'Mozilla/5.0 EnquiryPreviewTest'
+from .models import StaffEnquiry, UsageDaily, RequestDaily
 
 
-class EnquiryTests(TestCase):
+class WebsiteEnquiryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         call_command('seed_products', stdout=StringIO())
-        cls.product = Product.objects.get(code='FH-002')
 
     def data(self, **changes):
-        return {'preferred_date': (timezone.localdate() + timedelta(days=7)).isoformat(), 'fulfilment': 'collection', 'card_message': 'Happy birthday! With love 🌷', **changes}
+        response = self.client.get('/flowers/FH-002/enquire/')
+        return {'customer_name': 'Private test customer', 'customer_phone': '2845648', 'quantity': 1,
+            'preferred_date': (timezone.localdate()+timedelta(days=7)).isoformat(), 'fulfilment': 'collection',
+            'card_message': 'Happy birthday 🌷', 'submission_key': response.context['form'].initial['submission_key'], **changes}
 
-    def test_seeded_flower_links_to_local_enquiry_form(self):
-        self.assertEqual(self.product.enquiry_url, '/flowers/FH-002/enquire/')
-        response = self.client.get(self.product.enquiry_url)
-        self.assertContains(response, 'Birthday Wishes')
-        self.assertContains(response, 'EC$170.00')
-        self.assertContains(response, 'Review your message')
-        self.assertContains(response, 'name="preferred_date"')
-        self.assertEqual(response.headers['X-Robots-Tag'], 'noindex, nofollow')
-        self.assertIn('no-store', response.headers['Cache-Control'])
+    def test_review_edit_and_submit_privately_with_no_whatsapp(self):
+        data = self.data()
+        response = self.client.post('/flowers/FH-002/enquire/', data, HTTP_HX_REQUEST='true')
+        self.assertContains(response, 'Submit enquiry')
+        self.assertContains(response, 'Happy birthday 🌷')
+        self.assertNotContains(response, '<!doctype html>')
+        self.assertNotContains(response, 'wa.me')
+        self.assertFalse(StaffEnquiry.objects.exists())
+        response = self.client.post('/flowers/FH-002/enquire/', {**data, 'edit': '1'})
+        self.assertContains(response, 'Review enquiry')
+        self.assertEqual(response.context['form']['customer_name'].value(), data['customer_name'])
+        response = self.client.post('/flowers/FH-002/enquire/submit/', data, HTTP_USER_AGENT='Mozilla/5.0')
+        self.assertRedirects(response, '/enquire/received/')
+        record = StaffEnquiry.objects.get()
+        self.assertEqual(record.customer_phone, '+17582845648')
+        self.assertEqual(record.product_code, 'FH-002')
+        self.assertEqual(record.source, 'website')
+        self.assertIsNone(record.quoted_total)
+        self.assertEqual(record.status, 'new')
+        self.assertIsNone(record.created_by)
+        self.assertEqual(record.activity.get().kind, 'created')
+        self.assertEqual(UsageDaily.objects.get(event='enquiry_submitted').count, 1)
+        receipt = self.client.get('/enquire/received/')
+        self.assertContains(receipt, record.reference)
+        self.assertNotContains(receipt, data['customer_name'])
+        self.assertIn('no-store', receipt.headers['Cache-Control'])
+        analytics = str(list(UsageDaily.objects.values())) + str(list(RequestDaily.objects.values()))
+        self.assertNotIn(data['customer_name'], analytics)
+        self.assertNotIn(data['card_message'], analytics)
+        self.assertNotIn(record.customer_phone, analytics)
 
-    @override_settings(DEBUG=True)
-    def test_local_collection_and_delivery_examples_use_future_dates(self):
-        for method in ['collection', 'delivery']:
-            response = self.client.get(self.product.enquiry_url, {'demo': method})
-            self.assertEqual(response.context['form'].initial['fulfilment'], method)
-            self.assertGreater(response.context['form'].initial['preferred_date'], timezone.localdate())
-            self.assertContains(response, 'Local testing')
-        response = self.client.get(self.product.enquiry_url, {'demo': 'delivery'})
-        self.assertEqual(response.context['form'].initial['delivery_area'], 'Castries')
+    def test_submission_is_idempotent_and_cannot_be_replayed_from_other_session(self):
+        data = self.data()
+        for _ in range(2):
+            self.assertEqual(self.client.post('/flowers/FH-002/enquire/submit/', data).status_code, 302)
+        self.assertEqual(StaffEnquiry.objects.count(), 1)
+        self.assertEqual(Client().post('/flowers/FH-002/enquire/submit/', data).status_code, 400)
+        self.assertEqual(Client().get('/enquire/received/').status_code, 302)
+
+    def test_validation_availability_csrf_and_spam_trap(self):
+        for change, field in [({'customer_phone': 'javascript:alert(1)'}, 'customer_phone'), ({'customer_name': ''}, 'customer_name'),
+            ({'quantity': 0}, 'quantity'), ({'fulfilment': 'delivery'}, 'delivery_area'), ({'website': 'spam'}, 'website'),
+            ({'preferred_date': (timezone.localdate()-timedelta(days=1)).isoformat()}, 'preferred_date'), ({'card_message': 'x'*501}, 'card_message')]:
+            response = self.client.post('/flowers/FH-002/enquire/submit/', self.data(**change))
+            self.assertIn(field, response.context['form'].errors)
+        self.assertFalse(StaffEnquiry.objects.exists())
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.post('/flowers/FH-002/enquire/submit/', self.data()).status_code, 403)
+        from .models import Product
+        data = self.data()
+        Product.objects.filter(code='FH-002').update(available=False)
+        self.assertEqual(self.client.post('/flowers/FH-002/enquire/submit/', data).status_code, 404)
+
+    def test_html_escaped_delivery_and_general_custom_request(self):
+        data = self.data(fulfilment='delivery', delivery_area='Castries', card_message='<script>bad()</script>')
+        response = self.client.post('/flowers/FH-002/enquire/', data)
+        self.assertNotContains(response, '<script>bad()</script>')
+        self.assertContains(response, '&lt;script&gt;')
+        self.assertEqual(self.client.post('/enquire/submit/', data).status_code, 200)
+        self.assertFalse(StaffEnquiry.objects.exists())
+        data['request_details'] = 'A custom yellow bouquet'
+        self.assertEqual(self.client.post('/enquire/submit/', data).status_code, 302)
+        record = StaffEnquiry.objects.get()
+        self.assertEqual(record.product_name, 'Custom arrangement')
+        self.assertEqual(record.delivery_area, 'Castries')
 
     @override_settings(DEBUG=False)
-    def test_production_has_no_demo_prefill_or_links(self):
-        response = self.client.get(self.product.enquiry_url, {'demo': 'delivery'})
+    def test_no_demo_on_production_and_public_call_options(self):
+        response = self.client.get('/flowers/FH-002/enquire/?demo=delivery')
         self.assertNotContains(response, 'Local testing')
-        self.assertEqual(response.context['form'].initial, {})
+        self.assertNotIn('customer_name', response.context['form'].initial)
+        self.assertContains(self.client.get('/'), 'Call Flower Hut')
+        self.assertContains(self.client.get('/flowers/FH-002/'), 'tel:+17582845648')
+        self.assertNotContains(self.client.get('/'), 'WhatsApp')
 
-    def test_review_keeps_message_local_and_does_not_count_whatsapp_open(self):
-        response = self.client.post(self.product.enquiry_url, self.data(), HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Nothing has been sent or reserved.')
-        self.assertContains(response, 'Happy birthday! With love 🌷')
-        self.assertContains(response, 'Item: FH-002')
-        self.assertContains(response, 'Listed price: EC$170.00')
-        self.assertContains(response, 'Receiving flowers: Collection')
-        self.assertNotIn('wa.me', response.content.decode())
-        self.assertEqual(UsageDaily.objects.filter(event='whatsapp_product').count(), 0)
-        self.assertEqual(Product.objects.count(), 4)
+    @override_settings(DEBUG=True)
+    def test_local_demo_and_session_submission_limit(self):
+        response = self.client.get('/flowers/FH-002/enquire/?demo=delivery')
+        self.assertEqual(response.context['form'].initial['delivery_area'], 'Castries')
+        for _ in range(5):
+            self.assertEqual(self.client.post('/flowers/FH-002/enquire/submit/', self.data()).status_code, 302)
+        self.assertContains(self.client.post('/flowers/FH-002/enquire/submit/', self.data()), 'several enquiries recently')
+        self.assertEqual(StaffEnquiry.objects.count(), 5)
 
-    def test_delivery_requires_an_area_and_past_dates_are_rejected(self):
-        response = self.client.post(self.product.enquiry_url, self.data(fulfilment='delivery'))
-        self.assertIn('delivery_area', response.context['form'].errors)
-        response = self.client.post(self.product.enquiry_url, self.data(preferred_date=(timezone.localdate() - timedelta(days=1)).isoformat()))
-        self.assertIn('preferred_date', response.context['form'].errors)
-        self.assertNotContains(response, 'YOUR MESSAGE IS READY')
-        self.assertFalse(EnquiryForm(self.data(card_message='x' * 501)).is_valid())
-        self.assertFalse(EnquiryForm(self.data(fulfilment='invalid')).is_valid())
-
-    def test_today_is_valid_and_collection_omits_stale_delivery_details(self):
-        form = EnquiryForm(self.data(preferred_date=timezone.localdate().isoformat(), delivery_area='Old delivery address'))
-        self.assertTrue(form.is_valid())
-        message = form.message_for(self.product)
-        self.assertNotIn('Old delivery address', message)
-        self.assertNotIn('Delivery area:', message)
-
-    def test_edit_preserves_entered_details(self):
-        data = self.data(fulfilment='delivery', delivery_area='Castries', edit='1')
-        response = self.client.post(self.product.enquiry_url, data)
-        self.assertContains(response, 'Review your message')
-        self.assertNotContains(response, 'YOUR MESSAGE IS READY')
-        self.assertEqual(response.context['form']['delivery_area'].value(), 'Castries')
-        self.assertEqual(response.context['form']['card_message'].value(), data['card_message'])
-
-    def test_htmx_reviews_and_edits_only_replace_the_panel(self):
-        response = self.client.post(self.product.enquiry_url, self.data(), HTTP_HX_REQUEST='true')
-        self.assertContains(response, 'id="enquiry-panel"')
-        self.assertContains(response, 'Open WhatsApp')
-        self.assertNotContains(response, '<!doctype html>')
-        self.assertIn('HX-Request', response.headers['Vary'])
-        response = self.client.post(self.product.enquiry_url, self.data(edit='1'), HTTP_HX_REQUEST='true')
-        self.assertContains(response, 'Review your message')
-        self.assertNotContains(response, '<!doctype html>')
-
-    def test_open_whatsapp_builds_exact_message_without_following_external_redirect(self):
-        response = self.client.post('/flowers/FH-002/enquire/open/', self.data(fulfilment='delivery', delivery_area='Castries'), HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(response.status_code, 302)
-        url = urlsplit(response.url)
-        self.assertEqual((url.scheme, url.netloc, url.path), ('https', 'wa.me', '/17582845648'))
-        message = parse_qs(url.query)['text'][0]
-        for text in ['FH-002', 'Birthday Wishes', 'EC$170.00', 'Delivery area: Castries', 'Happy birthday! With love 🌷', 'Please confirm availability']:
-            self.assertIn(text, message)
-        self.assertEqual(UsageDaily.objects.get(event='whatsapp_product').count, 1)
-        self.assertIn('no-store', response.headers['Cache-Control'])
-        saved = str(list(UsageDaily.objects.values())) + str(list(RequestDaily.objects.values())) + str(list(LocationDaily.objects.values()))
-        self.assertNotIn('Happy birthday!', saved)
-        self.assertNotIn('Castries', saved)
-
-    def test_unavailable_or_missing_flowers_cannot_be_enquired_about(self):
-        Product.objects.filter(pk=self.product.pk).update(available=False)
-        self.assertEqual(self.client.get(self.product.enquiry_url).status_code, 404)
-        self.assertEqual(self.client.post('/flowers/FH-002/enquire/open/', self.data()).status_code, 404)
-        self.assertEqual(self.client.get('/flowers/missing/enquire/').status_code, 404)
-        self.assertEqual(UsageDaily.objects.filter(event='whatsapp_product').count(), 0)
-
-    def test_final_step_revalidates_data_and_uses_current_price(self):
-        response = self.client.post('/flowers/FH-002/enquire/open/', self.data(fulfilment='delivery'))
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('delivery_area', response.context['form'].errors)
-        Product.objects.filter(pk=self.product.pk).update(price='180.50')
-        response = self.client.post('/flowers/FH-002/enquire/open/', self.data(price='0.01', product_code='FAKE'))
-        message = parse_qs(urlsplit(response.url).query)['text'][0]
-        self.assertIn('EC$180.50', message)
-        self.assertIn('FH-002', message)
-        self.assertNotIn('FAKE', message)
-        self.assertNotIn('EC$0.01', message)
-        self.assertEqual(self.client.get('/flowers/FH-002/enquire/open/').status_code, 405)
-
-    def test_card_text_is_escaped_and_long_unicode_round_trips(self):
-        malicious = '</pre><script>alert("no")</script>'
-        response = self.client.post(self.product.enquiry_url, self.data(card_message=malicious))
-        self.assertNotContains(response, malicious)
-        self.assertContains(response, '&lt;/pre&gt;')
-        message = '🌷' * 500
-        response = self.client.post('/flowers/FH-002/enquire/open/', self.data(card_message=message))
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(message, parse_qs(urlsplit(response.url).query)['text'][0])
-        self.assertLess(len(response.url), 12 * 1024)
-
-    def test_csrf_required_and_valid_token_works(self):
+    def test_valid_csrf_submission_and_long_unicode_keeps_text_in_staff_record(self):
         client = Client(enforce_csrf_checks=True)
-        self.assertEqual(client.post(self.product.enquiry_url, self.data()).status_code, 403)
-        self.assertEqual(client.post('/flowers/FH-002/enquire/open/', self.data()).status_code, 403)
-        client.get(self.product.enquiry_url)
-        token = client.cookies['csrftoken'].value
-        response = client.post(self.product.enquiry_url, self.data(csrfmiddlewaretoken=token))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'YOUR MESSAGE IS READY')
+        response = client.get('/flowers/FH-002/enquire/')
+        data = {'customer_name': 'Fictional CSRF test', 'customer_phone': '2845648', 'quantity': 1,
+            'preferred_date': timezone.localdate().isoformat(), 'fulfilment': 'collection', 'card_message': '🌷'*500,
+            'submission_key': response.context['form'].initial['submission_key'], 'csrfmiddlewaretoken': client.cookies['csrftoken'].value}
+        self.assertEqual(client.post('/flowers/FH-002/enquire/submit/', data).status_code, 302)
+        self.assertEqual(StaffEnquiry.objects.get().card_message, '🌷'*500)

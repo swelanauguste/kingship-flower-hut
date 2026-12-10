@@ -35,19 +35,16 @@ class StorefrontTests(TestCase):
         self.assertEqual(response.context['products'][0].code, 'FH-003')
         self.assertEqual(self.client.get('/', {'sort': 'not-an-order'}).status_code, 200)
 
-    @override_settings(WHATSAPP_NUMBER='17582845648')
-    def test_whatsapp_uses_confirmed_number_and_encoded_item(self):
-        product = Product.objects.get(code='FH-003')
-        url = urlparse(product.whatsapp_url)
-        self.assertEqual(url.netloc, 'wa.me')
-        self.assertEqual(url.path, '/17582845648')
-        message = parse_qs(url.query)['text'][0]
-        for expected in ['FH-003', 'Roses & Sweet Moments', 'EC$425.00']:
-            self.assertIn(expected, message)
+    @override_settings(STORE_PHONE='17582845648')
+    def test_customer_actions_use_site_enquiry_and_confirmed_call_number(self):
+        response = self.client.get('/flowers/FH-003/')
+        self.assertContains(response, 'href="/flowers/FH-003/enquire/"')
+        self.assertContains(response, 'href="tel:+17582845648"')
+        self.assertNotContains(response, 'wa.me')
 
     def test_product_detail_and_missing_product(self):
         response = self.client.get(reverse('shop:product', args=['FH-001']))
-        self.assertContains(response, 'Your message will include item FH-001')
+        self.assertContains(response, 'Your enquiry will include item FH-001')
         self.assertEqual(self.client.get('/flowers/missing/').status_code, 404)
 
     def test_unavailable_product_has_no_direct_order_link(self):
@@ -56,7 +53,7 @@ class StorefrontTests(TestCase):
         product.save()
         response = self.client.get('/flowers/FH-004/')
         self.assertContains(response, 'currently unavailable')
-        self.assertNotContains(response, product.whatsapp_url)
+        self.assertNotContains(response, product.enquiry_url)
         self.assertIsNone(self.client.get('/').context['hero'])
 
     def test_seed_preserves_owner_edits(self):

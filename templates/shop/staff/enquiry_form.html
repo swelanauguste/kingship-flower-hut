@@ -1,7 +1,7 @@
 {% extends 'shop/staff/base.html' %}
 {% block staff_content %}
 <a class="staff-back" href="{% if enquiry %}{% url 'shop:staff-enquiry-detail' enquiry.pk %}{% else %}{% url 'shop:staff-enquiries' %}{% endif %}">{% if enquiry %}Back to {{ enquiry.reference }}{% else %}Back to enquiries{% endif %}</a>
-<div class="staff-heading"><div><h1>{% if enquiry %}Keep the details fresh.{% else %}Record a little hello.{% endif %}</h1><p>{% if enquiry %}Editing {{ enquiry.reference }} for {{ enquiry.customer_name }}{% else %}Record the details shared by the customer in WhatsApp, by phone, or in person.{% endif %}</p></div></div>
+<div class="staff-heading"><div><h1>{% if enquiry %}Keep the details fresh.{% else %}Record a little hello.{% endif %}</h1><p>{% if enquiry %}Editing {{ enquiry.reference }} for {{ enquiry.customer_name }}{% else %}Record the details shared by the customer by phone or in person.{% endif %}</p></div></div>
 {% if enquiry and enquiry.demo_key %}<p class="tracking-demo">Demo enquiry · this record contains fictional customer details.</p>{% endif %}
 <form method="post" class="staff-form tracking-form" data-fulfilment="{{ form.fulfilment.value|default_if_none:'' }}" x-data="{ fulfilment: $el.dataset.fulfilment }">{% csrf_token %}
 {% if form.errors %}<div class="form-errors" role="alert"><p>Please check the details below.</p>{{ form.non_field_errors }}{% if enquiry %}<a href="{% url 'shop:staff-enquiry-update' enquiry.pk %}">Reload the saved enquiry</a>{% endif %}</div>{% endif %}

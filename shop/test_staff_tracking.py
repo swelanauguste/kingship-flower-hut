@@ -158,7 +158,7 @@ class StaffTrackingTests(TestCase):
         self.assertEqual(StaffEnquiry.objects.count(), 0)
         record = self.create_record(preferred_date=(timezone.localdate() - timedelta(days=3)).isoformat(), status='completed', customer_phone='')
         self.assertEqual(record.status, 'completed')
-        self.assertFalse(record.customer_whatsapp_url)
+        self.assertFalse(record.customer_call_url)
 
     def test_search_filters_counts_and_htmx_pagination(self):
         today = timezone.localdate()
@@ -204,18 +204,14 @@ class StaffTrackingTests(TestCase):
         self.client.logout()
         data = {'preferred_date': timezone.localdate().isoformat(), 'fulfilment': 'collection', 'card_message': 'A public draft'}
         self.client.post('/flowers/FH-002/enquire/', data)
-        self.client.post('/flowers/FH-002/enquire/open/', data)
+        self.client.post('/flowers/FH-002/enquire/submit/', data)
         self.assertEqual(StaffEnquiry.objects.count(), 0)
 
-    def test_customer_chat_is_a_draft_with_a_normalized_number(self):
-        from urllib.parse import parse_qs, urlsplit
+    def test_customer_call_uses_only_normalized_phone_number(self):
         record = self.create_record()
-        url = urlsplit(record.customer_whatsapp_url)
-        self.assertEqual(url.netloc, 'wa.me')
-        self.assertEqual(url.path, '/17582845648')
-        self.assertIn(record.reference, parse_qs(url.query)['text'][0])
+        self.assertEqual(record.customer_call_url, 'tel:+17582845648')
         record.customer_phone = 'malicious.example'
-        self.assertEqual(record.customer_whatsapp_url, '')
+        self.assertEqual(record.customer_call_url, '')
 
 
 class DemoEnquirySeedTests(TestCase):

@@ -6,10 +6,8 @@ from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_safe
 from .models import Product
 from .seo import homepage_seo, product_seo, absolute
-from .analytics import record_usage
 from django.conf import settings
 from django.urls import reverse
-from urllib.parse import urlencode
 
 
 @require_safe
@@ -45,20 +43,17 @@ def product_detail(request, code):
 
 @require_safe
 def whatsapp_product(request, code):
+    # Keep saved legacy links useful, without opening external messaging.
     product = get_object_or_404(Product, code=code, available=True)
-    record_usage(request, 'whatsapp_product', product.code)
-    response = redirect(product.whatsapp_url)
+    response = redirect(product.enquiry_url)
     response['Cache-Control'] = 'no-store'
-    response['X-Robots-Tag'] = 'noindex, nofollow'
     return response
 
 
 @require_safe
 def whatsapp_general(request):
-    record_usage(request, 'whatsapp_general')
-    response = redirect(f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": "Hi Flower Hut! I’d love some help choosing flowers."})}')
+    response = redirect('shop:general-enquiry')
     response['Cache-Control'] = 'no-store'
-    response['X-Robots-Tag'] = 'noindex, nofollow'
     return response
 
 
@@ -77,4 +72,4 @@ def sitemap(request):
 
 @require_safe
 def privacy(request):
-    return render(request, 'shop/privacy.html', {'seo': {'title': 'Privacy & Site Usage | Flower Hut', 'description': 'How Flower Hut uses anonymous site statistics, essential cookies and WhatsApp enquiries.', 'canonical': absolute('/privacy/'), 'robots': 'index, follow', 'type': 'website'}})
+    return render(request, 'shop/privacy.html', {'seo': {'title': 'Privacy & Site Usage | Flower Hut', 'description': 'How Flower Hut uses anonymous site statistics, essential cookies and customer enquiries.', 'canonical': absolute('/privacy/'), 'robots': 'index, follow', 'type': 'website'}})

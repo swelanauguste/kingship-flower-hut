@@ -94,22 +94,18 @@ class UsageAndAccessTests(TestCase):
         self.assertEqual((row.event, row.product_code, row.device, row.count), ('product_view', 'FH-001', 'Mobile', 2))
         self.assertFalse(response.cookies)
 
-    def test_whatsapp_redirect_keeps_item_message_and_counts_opens(self):
+    def test_legacy_product_links_redirect_to_site_form_without_counting_a_submission(self):
         response = self.client.get('/go/whatsapp/FH-002/', HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(urlsplit(response.url).netloc, 'wa.me')
-        self.assertIn('FH-002', parse_qs(urlsplit(response.url).query)['text'][0])
-        self.assertEqual(UsageDaily.objects.get(event='whatsapp_product').count, 1)
+        self.assertEqual(response.url, '/flowers/FH-002/enquire/')
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertFalse(UsageDaily.objects.exists())
         Product.objects.filter(code='FH-002').update(available=False)
-        self.assertEqual(self.client.get('/go/whatsapp/FH-002/', HTTP_USER_AGENT=BROWSER).status_code, 404)
-        self.assertEqual(UsageDaily.objects.get(event='whatsapp_product').count, 1)
+        self.assertEqual(self.client.get('/go/whatsapp/FH-002/').status_code, 404)
 
     def test_general_enquiry_has_no_open_redirect(self):
         response = self.client.get('/go/whatsapp/?next=https://example.com', HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(urlsplit(response.url).netloc, 'wa.me')
-        self.assertEqual(urlsplit(response.url).path, '/17582845648')
-        self.assertEqual(UsageDaily.objects.get().event, 'whatsapp_general')
+        self.assertEqual(response.url, '/enquire/')
+        self.assertFalse(UsageDaily.objects.exists())
 
     def test_search_records_counts_and_categories_without_raw_text(self):
         self.client.get('/', {'q': 'private recipient message'}, HTTP_HX_REQUEST='true', HTTP_USER_AGENT=BROWSER, HTTP_REFERER='https://www.google.com/search?q=private-query', REMOTE_ADDR='192.0.2.123')
@@ -145,15 +141,15 @@ class UsageAndAccessTests(TestCase):
 
     def test_superuser_dashboard_totals_and_monitor_status(self):
         self.client.get('/flowers/FH-001/', HTTP_USER_AGENT=BROWSER)
-        self.client.get('/go/whatsapp/FH-001/', HTTP_USER_AGENT=BROWSER)
+        UsageDaily.objects.create(day=timezone.localdate(), event='enquiry_submitted', product_code='FH-001', source='Direct / unknown', device='Mobile', count=1)
         MonitorCheck.objects.create(checked_at=timezone.now(), healthy=True, duration_ms=120, status_code=200)
         self.client.force_login(self.owner)
         response = self.client.get('/staff/insights/?days=7')
         self.assertEqual(response.context['views'], 1)
-        self.assertEqual(response.context['whatsapp_opens'], 1)
+        self.assertEqual(response.context['enquiry_submissions'], 1)
         self.assertEqual(response.context['uptime'], 100)
         self.assertEqual(response.context['popular'][0]['product_code'], 'FH-001')
-        self.assertContains(response, 'not confirmed orders')
+        self.assertContains(response, 'Requests, not confirmed orders')
 
     def test_metrics_storage_failure_does_not_break_the_shop(self):
         with patch('shop.analytics.RequestDaily.objects.get_or_create', side_effect=OperationalError('locked')):

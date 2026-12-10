@@ -28,7 +28,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', BASE_DIR / 'media'))
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-WHATSAPP_NUMBER = os.environ.get('WHATSAPP_NUMBER', '17582845648')
+STORE_PHONE = os.environ.get('STORE_PHONE', '17582845648')
 SITE_URL = os.environ.get('SITE_URL', 'https://flower-hut.kingship.info').rstrip('/')
 INSIGHTS_ENABLED = os.environ.get('INSIGHTS_ENABLED', 'true').lower() == 'true'
 INSIGHTS_RETENTION_DAYS = 90

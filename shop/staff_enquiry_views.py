@@ -28,11 +28,11 @@ def enquiry_list(request):
         status = 'open'
     due = request.GET.get('due', '')
     if status == 'open':
-        records = records.exclude(status__in=CLOSED)
+        records = records.exclude(status__in=CLOSED).filter(order__isnull=True)
     elif status != 'all':
         records = records.filter(status=status)
     if due in {'today', 'overdue'}:
-        records = records.exclude(status__in=CLOSED)
+        records = records.exclude(status__in=CLOSED).filter(order__isnull=True)
         records = records.filter(preferred_date=today) if due == 'today' else records.filter(preferred_date__lt=today)
     if query:
         condition = Q(customer_name__icontains=query) | Q(customer_phone__icontains=query) | Q(product_code__icontains=query) | Q(product_name__icontains=query)
@@ -42,7 +42,7 @@ def enquiry_list(request):
         records = records.filter(condition)
     page = Paginator(records.order_by(F('preferred_date').asc(nulls_last=True), '-updated_at', '-pk'), 20).get_page(request.GET.get('page'))
     counts = dict(StaffEnquiry.objects.values('status').annotate(total=Count('pk')).values_list('status', 'total'))
-    open_records = StaffEnquiry.objects.exclude(status__in=CLOSED)
+    open_records = StaffEnquiry.objects.exclude(status__in=CLOSED).filter(order__isnull=True)
     def page_url(number):
         params = request.GET.copy()
         params['page'] = number
