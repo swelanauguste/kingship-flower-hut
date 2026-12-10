@@ -8,7 +8,7 @@ while True:
     scheduled = now.replace(hour=6, minute=15, second=0, microsecond=0)
     if scheduled <= now:
         scheduled += timedelta(days=1)
-    print(f'Next Flower Hunt backup: {scheduled.isoformat()}', flush=True)
+    print(f'Next Flower Hut backup: {scheduled.isoformat()}', flush=True)
     time.sleep((scheduled - now).total_seconds())
     for attempt in range(3):
         result = subprocess.run(['python', 'manage.py', 'backup_store', '--directory', '/backups'])

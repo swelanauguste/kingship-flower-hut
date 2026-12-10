@@ -1,14 +1,14 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
-from .models import Product
+from .models import Product, StaffEnquiry
 
 
 class StaffAuthenticationForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         if not user.is_staff:
-            raise ValidationError('This area is for Flower Hunt staff.', code='not_staff')
+            raise ValidationError('This area is for Flower Hut staff.', code='not_staff')
 
 
 class ProductForm(forms.ModelForm):
@@ -78,7 +78,7 @@ class EnquiryForm(forms.Form):
             raise ValueError('Validate the enquiry before building a message.')
         data = self.cleaned_data
         lines = [
-            'Hi Flower Hunt! I’d like to enquire about:', '',
+            'Hi Flower Hut! I’d like to enquire about:', '',
             f'Item: {product.code}', f'Arrangement: {product.name}',
             f'Listed price: EC${product.price:.2f}',
             f'Preferred date: {data["preferred_date"].strftime("%A, %d %B %Y")}',
@@ -90,3 +90,63 @@ class EnquiryForm(forms.Form):
             lines.extend(['', 'Card message:', data['card_message']])
         lines.extend(['', 'Please confirm availability, the final price and collection or delivery arrangements for my preferred date.'])
         return '\n'.join(lines)
+
+
+class StaffEnquiryForm(forms.ModelForm):
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+    class Meta:
+        model = StaffEnquiry
+        fields = ['customer_name', 'customer_phone', 'product', 'quantity', 'preferred_date', 'fulfilment', 'delivery_area', 'card_message', 'request_details', 'quoted_total', 'status']
+        labels = {'customer_name': 'Customer name', 'customer_phone': 'Customer WhatsApp number', 'product': 'Flower arrangement', 'quoted_total': 'Quoted total (EC$)', 'request_details': 'Customer request / custom arrangement'}
+        help_texts = {'customer_phone': 'Optional. Use the customer’s international number, including + and country code. Seven-digit numbers use Saint Lucia (+1 758).', 'product': 'Optional for custom arrangements. Listed availability does not reserve flowers.', 'preferred_date': 'Leave blank if the customer has not chosen a date. Past dates are allowed for backfilling enquiries.', 'quoted_total': 'Optional. Record the total quoted in the conversation; payment is handled separately.', 'card_message': 'Optional · up to 500 characters.'}
+        widgets = {'preferred_date': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}), 'card_message': forms.Textarea(attrs={'rows': 3}), 'request_details': forms.Textarea(attrs={'rows': 4}), 'quantity': forms.NumberInput(attrs={'min': 1, 'max': 99}), 'quoted_total': forms.NumberInput(attrs={'min': 0, 'step': '0.01'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['revision'].initial = self.instance.revision if self.instance.pk else 1
+        self.fields['product'].empty_label = 'Custom arrangement / no catalogue flower'
+        self.fields['customer_phone'].required = False
+        self.fields['quantity'].max_value = 99
+        self.fields['fulfilment'].widget.attrs['x-model'] = 'fulfilment'
+        self.fields['delivery_area'].widget.attrs.update({':disabled': "fulfilment !== 'delivery'", ':required': "fulfilment === 'delivery'"})
+
+    def clean_customer_phone(self):
+        value = self.cleaned_data['customer_phone'].strip()
+        if not value:
+            return ''
+        if any(character not in '+0123456789 ()-' for character in value) or ('+' in value and not value.startswith('+')) or value.count('+') > 1:
+            raise ValidationError('Enter a valid WhatsApp number using digits and an optional leading +.')
+        digits = ''.join(character for character in value if character.isdigit())
+        if not value.startswith('+') and len(digits) == 7:
+            digits = '1758' + digits
+        elif not value.startswith('+') and len(digits) == 10 and digits.startswith('758'):
+            digits = '1' + digits
+        if not 8 <= len(digits) <= 15 or digits.startswith('0'):
+            raise ValidationError('Use an international number, or a seven-digit Saint Lucia number.')
+        return '+' + digits
+
+    def clean_quantity(self):
+        value = self.cleaned_data['quantity']
+        if not 1 <= value <= 99:
+            raise ValidationError('Choose a quantity between 1 and 99.')
+        return value
+
+    def clean(self):
+        data = super().clean()
+        if data.get('fulfilment') == 'delivery' and not data.get('delivery_area'):
+            self.add_error('delivery_area', 'Enter the delivery town or area.')
+        if data.get('fulfilment') == 'collection':
+            data['delivery_area'] = ''
+        if not data.get('product') and not data.get('request_details') and not self.instance.product_name:
+            self.add_error('request_details', 'Describe the custom arrangement or customer request.')
+        return data
+
+
+class StaffEnquiryStatusForm(forms.Form):
+    status = forms.ChoiceField(choices=StaffEnquiry.Status.choices, label='Enquiry status')
+    revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+
+
+class StaffEnquiryNoteForm(forms.Form):
+    body = forms.CharField(max_length=2000, label='Add a staff note', widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'A follow-up, customer preference, or preparation update…'}))

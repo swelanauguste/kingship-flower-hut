@@ -20,7 +20,7 @@ docker compose up -d --wait
 
 The entrypoint migrates the database and collects static assets. Only a new, empty database gets the four starting arrangements, so restarting does not restore products staff have deleted. Do not scale the app service with SQLite. The single Gunicorn process uses four threads; SQLite has a 30-second busy timeout and IMMEDIATE transactions.
 
-In Pangolin use the existing Flower Hunt HTTPS resource, site `axis`, protocol `http`, target hostname `flower-hunt-web`, port `8080`. DNS points to the Pangolin server, and Pangolin manages the certificate. Public customers must be able to browse without Pangolin SSO; the Django staff and admin pages always require their own login.
+In Pangolin use the existing Flower Hut HTTPS resource, site `axis`, protocol `http`, target hostname `flower-hunt-web`, port `8080`. DNS points to the Pangolin server, and Pangolin manages the certificate. Public customers must be able to browse without Pangolin SSO; the Django staff and admin pages always require their own login.
 
 ## Staff account
 

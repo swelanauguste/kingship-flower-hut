@@ -1,4 +1,4 @@
-# Flower Hunt
+# Flower Hut
 
 A Django storefront with Alpine.js interactions and HTMX catalogue filtering. Customers enquire directly on WhatsApp; there is no checkout or online payment system.
 
@@ -117,3 +117,22 @@ python manage.py runserver 8009
 Open `/flowers/FH-002/enquire/?demo=collection` or `/flowers/FH-002/enquire/?demo=delivery`. The local example links fill a date seven days ahead and fictional card text; the delivery example uses Castries as the area. Example links and prefilled demo values are available only with `DJANGO_DEBUG=true`. Review and Edit stay on the website; only Open WhatsApp leaves it. Merely reviewing a draft does not increment WhatsApp-open analytics.
 
 Run `python manage.py test` to verify date validation, conditional delivery requirements, editing, CSRF protection, message encoding, current prices, and unavailable arrangements. Tests inspect redirects without contacting WhatsApp. No database migration is needed for the enquiry feature. The gateway configuration includes larger response-header buffers for long Unicode WhatsApp drafts when this local change is deployed later.
+
+## Staff enquiry tracking (local)
+
+Active staff can open `/staff/enquiries/` from the **Enquiries** menu. Record enquiries manually after a customer contacts the shop; website drafts and WhatsApp opens do not create records or confirm orders. The separate Usage & health dashboard remains superuser-only.
+
+Each record includes a stable `ENQ-00001` reference, customer name and optional WhatsApp number, catalogue flower or custom request, quantity, preferred date, delivery/collection details, card message, optional quoted total, and staff notes. Statuses are **New → Confirmed → Ready → Completed**, with **Cancelled** for requests that will not proceed. Staff can reopen or correct a status, and history records the actor and change. No messages or payments are sent automatically.
+
+The list defaults to open enquiries and supports customer/phone/item/reference search, status and due-date filters, and pagination. Past dates are allowed for backfilling; only open enquiries with past dates are flagged overdue. Product names/codes are snapshotted so records remain understandable if catalogue flowers change or are deleted. Concurrent edits and status updates use revision checks; stale submissions do not overwrite newer work.
+
+Apply the migration and create fictional local samples:
+
+```sh
+python manage.py migrate
+python manage.py seed_staff_enquiries
+```
+
+This seeds six clearly labelled demo enquiries covering all statuses, a custom arrangement and an overdue follow-up. No customer phone numbers are seeded. The command refuses to run with `DJANGO_DEBUG=false` and preserves edits when repeated.
+
+Customer enquiries and notes are private staff records, distinct from anonymous usage analytics. They are included in SQLite backups and are not removed by the 90-day analytics pruning job. There is no hard-delete action in the staff UI; use Cancelled to close an enquiry that will not proceed. Access requires an active staff login, CSRF protects changes, and staff pages are not indexed or cached.

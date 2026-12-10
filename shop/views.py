@@ -56,7 +56,7 @@ def whatsapp_product(request, code):
 @require_safe
 def whatsapp_general(request):
     record_usage(request, 'whatsapp_general')
-    response = redirect(f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": "Hi Flower Hunt! I’d love some help choosing flowers."})}')
+    response = redirect(f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": "Hi Flower Hut! I’d love some help choosing flowers."})}')
     response['Cache-Control'] = 'no-store'
     response['X-Robots-Tag'] = 'noindex, nofollow'
     return response
@@ -77,4 +77,4 @@ def sitemap(request):
 
 @require_safe
 def privacy(request):
-    return render(request, 'shop/privacy.html', {'seo': {'title': 'Privacy & Site Usage | Flower Hunt', 'description': 'How Flower Hunt uses anonymous site statistics, essential cookies and WhatsApp enquiries.', 'canonical': absolute('/privacy/'), 'robots': 'index, follow', 'type': 'website'}})
+    return render(request, 'shop/privacy.html', {'seo': {'title': 'Privacy & Site Usage | Flower Hut', 'description': 'How Flower Hut uses anonymous site statistics, essential cookies and WhatsApp enquiries.', 'canonical': absolute('/privacy/'), 'robots': 'index, follow', 'type': 'website'}})

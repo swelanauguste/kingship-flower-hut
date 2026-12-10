@@ -1,9 +1,9 @@
 {% extends 'shop/base.html' %}
-{% block title %}Staff · Flower Hunt{% endblock %}
+{% block title %}Staff · Flower Hut{% endblock %}
 {% block content %}
 <section class="staff-area wrap">
-  <div class="staff-bar"><a href="{% url 'shop:staff-products' %}" class="eyebrow">FLOWER HUNT / STAFF</a>{% if user.is_authenticated and user.is_staff %}<div><span>Hi, {{ user.get_short_name|default:user.username }}</span><form action="{% url 'shop:staff-logout' %}" method="post">{% csrf_token %}<button class="staff-text-button" type="submit">Sign out</button></form></div>{% endif %}</div>
-  {% if user.is_staff %}<nav class="staff-section-nav" aria-label="Staff tools"><a href="{% url 'shop:staff-products' %}">Flowers</a>{% if user.is_superuser %}<a href="{% url 'shop:staff-insights' %}">Usage &amp; health</a>{% endif %}<a href="{% url 'shop:catalogue' %}">View store</a></nav>{% endif %}
+  <div class="staff-bar"><a href="{% url 'shop:staff-products' %}" class="eyebrow">FLOWER HUT / STAFF</a>{% if user.is_authenticated and user.is_staff %}<div><span>Hi, {{ user.get_short_name|default:user.username }}</span><form action="{% url 'shop:staff-logout' %}" method="post">{% csrf_token %}<button class="staff-text-button" type="submit">Sign out</button></form></div>{% endif %}</div>
+  {% if user.is_staff %}<nav class="staff-section-nav" aria-label="Staff tools"><a href="{% url 'shop:staff-products' %}">Flowers</a><a href="{% url 'shop:staff-enquiries' %}">Enquiries</a>{% if user.is_superuser %}<a href="{% url 'shop:staff-insights' %}">Usage &amp; health</a>{% endif %}<a href="{% url 'shop:catalogue' %}">View store</a></nav>{% endif %}
   {% if messages %}<div class="staff-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
   {% block staff_content %}{% endblock %}
 </section>

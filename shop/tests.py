@@ -103,7 +103,7 @@ class StaffCatalogueTests(TestCase):
 
     def test_login_rejects_customer_and_accepts_staff(self):
         response = self.client.post('/staff/login/', {'username': 'customer', 'password': 'test-customer-password'})
-        self.assertContains(response, 'This area is for Flower Hunt staff.')
+        self.assertContains(response, 'This area is for Flower Hut staff.')
         self.assertNotIn('_auth_user_id', self.client.session)
         response = self.client.post('/staff/login/', {'username': 'florist', 'password': 'test-flower-password'})
         self.assertRedirects(response, '/staff/')

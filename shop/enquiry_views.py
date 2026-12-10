@@ -14,7 +14,7 @@ from .seo import product_seo
 
 def _context(request, product, form, preview=False):
     seo = product_seo(request, product)
-    seo.update(title=f'Enquire about {product.name} | Flower Hunt', robots='noindex, nofollow')
+    seo.update(title=f'Enquire about {product.name} | Flower Hut', robots='noindex, nofollow')
     seo.pop('schema', None)
     return {'product': product, 'form': form, 'preview': preview,
             'message': form.message_for(product) if preview else '',

@@ -72,7 +72,7 @@ class Product(models.Model):
 
     @property
     def whatsapp_url(self):
-        message = f'Hi Flower Hunt! I’d like to enquire about item {self.code} — {self.name} (EC${self.price:.2f}). Is it available?'
+        message = f'Hi Flower Hut! I’d like to enquire about item {self.code} — {self.name} (EC${self.price:.2f}). Is it available?'
         return f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": message})}'
 
     @property
@@ -126,3 +126,77 @@ class LocationDaily(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['day', 'country_code', 'country_name', 'city', 'status'], name='unique_daily_location')]
+
+
+class StaffEnquiry(models.Model):
+    class Status(models.TextChoices):
+        NEW = 'new', 'New'
+        CONFIRMED = 'confirmed', 'Confirmed'
+        READY = 'ready', 'Ready'
+        COMPLETED = 'completed', 'Completed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    class Fulfilment(models.TextChoices):
+        COLLECTION = 'collection', 'Collection'
+        DELIVERY = 'delivery', 'Delivery'
+
+    customer_name = models.CharField(max_length=120)
+    customer_phone = models.CharField(max_length=20, blank=True)
+    product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.SET_NULL, related_name='staff_enquiries')
+    product_code = models.CharField(max_length=24, blank=True, editable=False)
+    product_name = models.CharField(max_length=120, editable=False)
+    quantity = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    preferred_date = models.DateField(null=True, blank=True, db_index=True)
+    fulfilment = models.CharField(max_length=12, choices=Fulfilment.choices, default=Fulfilment.COLLECTION)
+    delivery_area = models.CharField(max_length=120, blank=True)
+    card_message = models.TextField(blank=True, max_length=500)
+    request_details = models.TextField(blank=True, max_length=2000)
+    quoted_total = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW, db_index=True)
+    revision = models.PositiveIntegerField(default=1, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='recorded_flower_enquiries')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='updated_flower_enquiries')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    demo_key = models.CharField(max_length=40, unique=True, null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ['-updated_at', '-pk']
+        verbose_name_plural = 'staff enquiries'
+
+    @property
+    def reference(self):
+        return f'ENQ-{self.pk:05d}' if self.pk else 'New enquiry'
+
+    @property
+    def is_open(self):
+        return self.status not in {self.Status.COMPLETED, self.Status.CANCELLED}
+
+    @property
+    def is_overdue(self):
+        from django.utils import timezone
+        return self.is_open and self.preferred_date is not None and self.preferred_date < timezone.localdate()
+
+    @property
+    def customer_whatsapp_url(self):
+        if not self.customer_phone:
+            return ''
+        digits = self.customer_phone.lstrip('+')
+        if not digits.isascii() or not digits.isdigit() or not 8 <= len(digits) <= 15 or digits.startswith('0'):
+            return ''
+        text = f'Hi {self.customer_name}, this is Flower Hut, following up on enquiry {self.reference} for {self.product_name}.'
+        return f'https://wa.me/{digits}?{urlencode({"text": text})}'
+
+    def __str__(self):
+        return f'{self.reference} · {self.customer_name}'
+
+
+class EnquiryActivity(models.Model):
+    enquiry = models.ForeignKey(StaffEnquiry, on_delete=models.CASCADE, related_name='activity')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    kind = models.CharField(max_length=12, choices=[('created', 'Created'), ('updated', 'Updated'), ('status', 'Status changed'), ('note', 'Staff note')])
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']

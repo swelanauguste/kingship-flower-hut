@@ -41,7 +41,7 @@ class SEOTests(TestCase):
 
     def test_product_has_unique_metadata_xcd_price_and_availability(self):
         response = self.client.get('/flowers/FH-003/')
-        self.assertContains(response, '<title>Roses &amp; Sweet Moments | Flower Hunt Saint Lucia</title>')
+        self.assertContains(response, '<title>Roses &amp; Sweet Moments | Flower Hut Saint Lucia</title>')
         product = self.schema(response)['@graph'][0]
         self.assertEqual(product['sku'], 'FH-003')
         self.assertEqual(product['offers']['priceCurrency'], 'XCD')

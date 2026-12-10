@@ -9,6 +9,6 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ['occasion', 'available', 'featured']
     search_fields = ['code', 'name', 'description']
 
-admin.site.site_header = 'Flower Hunt'
-admin.site.site_title = 'Flower Hunt admin'
+admin.site.site_header = 'Flower Hut'
+admin.site.site_title = 'Flower Hut admin'
 admin.site.index_title = 'Your flower shop'
