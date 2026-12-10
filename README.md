@@ -53,3 +53,7 @@ python manage.py createsuperuser
 The owner can sign in at `/staff/` and `/admin/`. To add employees, create users through **Admin → Users**, set a password and enable **Active** and **Staff status**. Every active staff account can manage the full flower catalogue through `/staff/`; Django admin access to other models still requires their corresponding permissions. Removing Staff status revokes catalogue management access. There is no public staff registration. Staff sessions can be ended with **Sign out**.
 
 After updating an existing installation, run `python manage.py migrate` before starting the server. This reserves existing item numbers before automatic numbering begins.
+
+## Docker production deployment
+
+See [deploy/README.md](deploy/README.md) for the Pangolin routing, persistent SQLite/photo volumes, staff account setup, backups, updates, and recovery procedures. Production uses `Dockerfile`, `compose.yaml`, and `.env.production`; no host ports are exposed.

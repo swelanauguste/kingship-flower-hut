@@ -1,0 +1,79 @@
+# Production on .157 with Pangolin
+
+The checkout is `/home/kingship/kingship-flower-hunt` on `10.104.20.157`.
+
+Traffic: `https://flower-hunt.kingship.info` → Pangolin → existing Newt site `axis` → `flower-hunt-web:8080` on `shared-proxy` → Nginx → Gunicorn → SQLite.
+
+Only the gateway joins `shared-proxy`. No service publishes a host port. The app runs as UID 10001, the gateway as UID 101, with read-only root filesystems and writable volumes for runtime data. HTTP is redirected to HTTPS. Pangolin supplies TLS and overwrites the forwarded scheme; the private gateway preserves it for Django’s secure cookies and CSRF checks. Do not publish Gunicorn directly.
+
+## First installation
+
+```sh
+cp .env.production.example .env.production
+chmod 600 .env.production
+# Edit DJANGO_SECRET_KEY to a fresh long random value; never commit this file.
+docker network inspect shared-proxy >/dev/null
+docker compose config --quiet
+docker compose build
+docker compose up -d --wait
+```
+
+The entrypoint migrates the database and collects static assets. Only a new, empty database gets the four starting arrangements, so restarting does not restore products staff have deleted. Do not scale the app service with SQLite. The single Gunicorn process uses four threads; SQLite has a 30-second busy timeout and IMMEDIATE transactions.
+
+In Pangolin use the existing Flower Hunt HTTPS resource, site `axis`, protocol `http`, target hostname `flower-hunt-web`, port `8080`. DNS points to the Pangolin server, and Pangolin manages the certificate. Public customers must be able to browse without Pangolin SSO; the Django staff and admin pages always require their own login.
+
+## Staff account
+
+Create the shop owner interactively; no production password is shipped or generated:
+
+```sh
+docker compose exec app python manage.py createsuperuser
+```
+
+Sign in at `https://flower-hunt.kingship.info/staff/`. The owner can add staff through `/admin/`.
+
+## Persistent data
+
+| Docker volume | Contents |
+| --- | --- |
+| `flower-hunt-database` | `/data/db.sqlite3` and SQLite journal files |
+| `flower-hunt-media` | Staff-uploaded product photos |
+| `flower-hunt-static` | Collected static files; regenerated at startup |
+| `flower-hunt-backups` | SQLite snapshots and photo backup archives |
+
+Rebuilding or recreating containers preserves these volumes. **Do not use `docker compose down -v`** on a live store.
+
+## Backup and restore
+
+```sh
+./scripts/backup.sh
+```
+
+This uses SQLite’s online backup API, verifies snapshot integrity, and archives it with uploaded photos. Archives are private (mode 600). Backups do not contain `.env.production`, so preserve that file securely alongside your recovery process.
+
+The `backup` Docker service runs this daily at **06:15 UTC / 02:15 Saint Lucia**, with three attempts five minutes apart if a backup fails. It mounts the live database and uploaded photos read-only. Archives remain until you remove them. Copy backups off the server regularly. To export an archive:
+
+```sh
+docker compose cp app:/backups/flower-hunt-TIMESTAMP.tar.gz ./
+```
+
+To restore, stop only this stack with `docker compose stop`; extract a trusted backup into a temporary directory; copy `db.sqlite3` into the database volume and `media/` into the media volume using a one-off `docker compose run --rm --no-deps --user 0 --entrypoint sh app` maintenance container. Restore ownership to UID/GID `10001:10001`, then `docker compose up -d --wait`. Keep an untouched copy of the current volumes before replacing data.
+
+## Updates and verification
+
+```sh
+./scripts/backup.sh
+# Update the source, set a new IMAGE_TAG in .env, and keep the prior image tag.
+docker compose build
+docker compose run --rm --no-deps -e DJANGO_DEBUG=true -e SQLITE_PATH=/tmp/test-store.sqlite3 app python manage.py test
+docker compose up -d --wait
+docker compose ps
+docker compose exec app python manage.py check --deploy
+curl --fail https://flower-hunt.kingship.info/healthz/
+```
+
+Tests use a temporary test database and do not change store data. The health endpoint checks that the product table is readable, and returns no customer or staff data.
+
+`check --deploy` intentionally reports the HSTS subdomain/preload advisories: only this hostname is configured, and the site has not been enrolled in a browser preload list. HTTPS redirection, secure cookies, and HSTS for this hostname are enabled.
+
+For an application rollback, restore the previous `IMAGE_TAG` in `.env` and run `docker compose up -d --no-build --wait`. If the release changed the schema incompatibly, restore the matching database/media backup while the app is stopped.

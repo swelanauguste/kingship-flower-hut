@@ -228,3 +228,7 @@ db.sqlite3
 media/
 staticfiles/
 .env
+.env.production
+backups/
+*.sqlite3-wal
+*.sqlite3-shm

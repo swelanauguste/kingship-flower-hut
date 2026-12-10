@@ -212,3 +212,65 @@ class StaffCatalogueTests(TestCase):
         second.name = 'Renamed'
         second.save()
         self.assertEqual(second.code, 'FH-006')
+
+
+class ProductionChecksTests(TestCase):
+    def test_healthcheck_checks_database(self):
+        self.assertJSONEqual(self.client.get('/healthz/').content, {'status': 'ok'})
+        from unittest.mock import patch
+        from django.db import OperationalError
+        with patch('shop.views.connection.cursor', side_effect=OperationalError('not available')):
+            response = self.client.get('/healthz/')
+        self.assertEqual(response.status_code, 503)
+        self.assertJSONEqual(response.content, {'status': 'unavailable'})
+
+    @override_settings(SECURE_SSL_REDIRECT=True, SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), SECURE_REDIRECT_EXEMPT=[r'^healthz/$'], ALLOWED_HOSTS=['flower-hunt.kingship.info'])
+    def test_proxy_https_is_recognized_and_http_redirects(self):
+        response = self.client.get('/staff/login/', HTTP_HOST='flower-hunt.kingship.info')
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response.headers['Location'], 'https://flower-hunt.kingship.info/staff/login/')
+        response = self.client.get('/staff/login/', HTTP_HOST='flower-hunt.kingship.info', HTTP_X_FORWARDED_PROTO='https')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get('/healthz/', HTTP_HOST='flower-hunt.kingship.info').status_code, 200)
+
+    @override_settings(SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'), CSRF_TRUSTED_ORIGINS=['https://flower-hunt.kingship.info'], ALLOWED_HOSTS=['flower-hunt.kingship.info'], CSRF_COOKIE_SECURE=True)
+    def test_csrf_accepts_public_https_origin_and_rejects_other_origins(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        headers = {'HTTP_HOST': 'flower-hunt.kingship.info', 'HTTP_X_FORWARDED_PROTO': 'https'}
+        client.get('/staff/login/', **headers)
+        token = client.cookies['csrftoken'].value
+        data = {'username': 'missing', 'password': 'invalid', 'csrfmiddlewaretoken': token}
+        response = client.post('/staff/login/', data, HTTP_ORIGIN='https://flower-hunt.kingship.info', **headers)
+        self.assertEqual(response.status_code, 200)
+        response = client.post('/staff/login/', data, HTTP_ORIGIN='https://example.com', **headers)
+        self.assertEqual(response.status_code, 403)
+
+    def test_sqlite_backup_contains_restorable_database_and_media(self):
+        import sqlite3
+        import tarfile
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            database = root / 'store.sqlite3'
+            media = root / 'media'
+            media.mkdir()
+            (media / 'photo.png').write_bytes(b'example photo content')
+            with sqlite3.connect(database) as connection:
+                connection.execute('CREATE TABLE flowers (code TEXT)')
+                connection.execute("INSERT INTO flowers VALUES ('FH-005')")
+            config = SimpleNamespace(DATABASES={'default': {'NAME': database}}, MEDIA_ROOT=media)
+            with patch('shop.management.commands.backup_store.settings', config):
+                call_command('backup_store', directory=str(root / 'backups'), stdout=StringIO())
+            archives = list((root / 'backups').glob('*.tar.gz'))
+            self.assertEqual(len(archives), 1)
+            self.assertEqual(archives[0].stat().st_mode & 0o777, 0o600)
+            with tarfile.open(archives[0]) as bundle:
+                self.assertEqual(bundle.extractfile('media/photo.png').read(), b'example photo content')
+                restored = root / 'restored.sqlite3'
+                restored.write_bytes(bundle.extractfile('db.sqlite3').read())
+            with sqlite3.connect(restored) as connection:
+                self.assertEqual(connection.execute('SELECT code FROM flowers').fetchone()[0], 'FH-005')

@@ -1,7 +1,20 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.vary import vary_on_headers
+from django.db import connection
+from django.http import JsonResponse
+from django.views.decorators.http import require_safe
 from .models import Product
+
+
+@require_safe
+def healthcheck(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1 FROM shop_product LIMIT 1')
+    except Exception:
+        return JsonResponse({'status': 'unavailable'}, status=503)
+    return JsonResponse({'status': 'ok'})
 
 @vary_on_headers('HX-Request')
 def catalogue(request):

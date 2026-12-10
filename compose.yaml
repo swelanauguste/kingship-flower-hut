@@ -1,0 +1,101 @@
+name: flower-hunt
+services:
+  app:
+    build: .
+    image: flower-hunt:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    init: true
+    env_file: .env.production
+    environment:
+      DJANGO_DEBUG: "false"
+      SQLITE_PATH: /data/db.sqlite3
+      MEDIA_ROOT: /app/media
+    volumes:
+      - database:/data
+      - media:/app/media
+      - static:/app/staticfiles
+      - backups:/backups
+    networks:
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  backup:
+    image: flower-hunt:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    init: true
+    command: [python, deploy/backup_scheduler.py]
+    env_file: .env.production
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - database:/data:ro
+      - media:/app/media:ro
+      - backups:/backups
+    networks: [backend]
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  gateway:
+    image: nginx:1.28-alpine
+    user: "101:101"
+    entrypoint: [nginx]
+    command: [-g, "daemon off;"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - static:/srv/static:ro
+      - media:/srv/media:ro
+    networks:
+      backend:
+      proxy:
+        aliases: [flower-hunt-web]
+    # No host ports: Pangolin/Newt reaches flower-hunt-web:8080 on shared-proxy.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+networks:
+  backend:
+    internal: true
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-shared-proxy}
+volumes:
+  database:
+    name: flower-hunt-database
+  media:
+    name: flower-hunt-media
+  static:
+    name: flower-hunt-static
+  backups:
+    name: flower-hunt-backups

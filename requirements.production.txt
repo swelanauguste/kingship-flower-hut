@@ -1,0 +1,7 @@
+# Exact versions verified in the production image.
+Django==5.2.20
+Pillow==13.0.0
+asgiref==3.13.0
+sqlparse==0.6.1
+gunicorn==27.0.1
+packaging==26.0
