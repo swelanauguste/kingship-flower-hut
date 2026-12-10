@@ -2,6 +2,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from shop.monitoring import probe_store, prune_insights
+from shop.geoip_updates import refresh_if_needed
 
 
 class Command(BaseCommand):
@@ -18,6 +19,7 @@ class Command(BaseCommand):
             today = timezone.localdate()
             if today != last_pruned:
                 prune_insights()
+                refresh_if_needed()
                 last_pruned = today
             if options['once']:
                 return

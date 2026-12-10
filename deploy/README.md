@@ -87,3 +87,19 @@ The usage/health dashboard is at `/staff/insights/` and is **superuser-only**. O
 The additional `monitor` service uses the same app image, probes the public HTTPS site about once per minute, and writes samples into the existing persistent database. It joins `shared-proxy` for outbound connectivity and exposes no ports. `docker compose logs --tail=30 monitor` shows probe results. Restart policies and Docker health checks remain enabled. Alerts are visible in the dashboard and container logs; no outbound notifications are configured.
 
 Daily aggregate usage, HTTP metrics and uptime samples are retained for 90 days. Backups include these tables. Production asset URLs are content-hashed by `collectstatic`; leave the generated static volume intact until the next successful collection.
+
+## Location analytics and the trusted proxy path
+
+Location totals are available only to active superusers under `/staff/insights/`. New page views are looked up against the local DB-IP City Lite database; raw addresses and coordinates are not persisted in application analytics. Earlier views remain without location data, and unknown locations are labelled explicitly. The database and its CC BY 4.0 attribution are documented in the main README and public privacy page.
+
+The `.157` gateway uses Nginx Real IP with an explicit trust list: Newt's `shared-proxy` address `172.24.0.8/32` and the Pangolin edge `64.188.8.157/32`. Recursive X-Forwarded-For resolution stops at the first untrusted address. Nginx always overwrites `X-Flower-Hunt-Client-IP`; Django accepts that normalized header only from `GEOIP_TRUSTED_PROXY_CIDRS` (the app/gateway backend network, currently `192.168.128.0/20`). It never takes the first arbitrary X-Forwarded-For value. Gateway access logs retain the original proxy connection address rather than the normalized visitor address.
+
+After changing Newt addresses or recreating Docker networks, inspect those networks and update the gateway trust list / `GEOIP_TRUSTED_PROXY_CIDRS` accordingly. The app fails closed to unknown location if the trusted path is missing; do not widen the trust list to all private ranges or the entire internet. Gunicorn remains unpublished.
+
+The `geoip-init` service stores data in `flower-hunt-geoip`, which the app mounts read-only and the monitor mounts read/write for monthly updates. This is a public reference dataset and can be re-downloaded; location totals are in SQLite and are included in normal store backups. Update with `docker compose run --rm --no-deps geoip-init`. Stale/missing database notices appear only in the superuser dashboard. No external IP lookup API, account, tracking cookie or browser location permission is required.
+
+When deploying an Nginx configuration change, recreate the gateway so its configuration bind mount is refreshed:
+
+```sh
+docker compose up -d --force-recreate --no-deps --wait gateway
+```

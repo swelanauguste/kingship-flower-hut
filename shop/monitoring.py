@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from django.conf import settings
 from django.utils import timezone
-from .models import MonitorCheck, RequestDaily, UsageDaily
+from .models import LocationDaily, MonitorCheck, RequestDaily, UsageDaily
 
 
 def probe_store():
@@ -49,3 +49,4 @@ def prune_insights():
     MonitorCheck.objects.filter(checked_at__lt=cutoff).delete()
     RequestDaily.objects.filter(day__lte=timezone.localdate(cutoff)).delete()
     UsageDaily.objects.filter(day__lte=timezone.localdate(cutoff)).delete()
+    LocationDaily.objects.filter(day__lte=timezone.localdate(cutoff)).delete()

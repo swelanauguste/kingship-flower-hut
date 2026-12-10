@@ -81,3 +81,23 @@ To create your first superuser in production:
 ```sh
 docker compose exec app python manage.py createsuperuser
 ```
+
+## Approximate visitor locations
+
+The superuser-only Usage & health dashboard also shows daily country and city totals for newly recorded page views. Existing page views cannot be located retrospectively. Location totals follow the same 90-day retention and the same staff/bot/DNT/GPC exclusions as other usage statistics. Counts are page views, not unique visitors.
+
+Client IPs are read transiently from the trusted proxy path and looked up locally with DB-IP City Lite. Only country code/name, city, lookup status, date and count are stored. No IP addresses, coordinates or visitor identifiers are added to the analytics database, and no visitor IP is sent to an external API. Unknown/private/malformed addresses and missing database entries are shown as unknown. IP geolocation is approximate, especially for VPNs and mobile networks. Data attribution appears on the dashboard and privacy page: [IP Geolocation by DB-IP](https://db-ip.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Production keeps the database in the `flower-hunt-geoip` volume. `geoip-init` installs the current monthly release before the app starts; the monitor checks daily and refreshes when a new monthly release is needed. Downloads are bounded, validated and atomically installed, preserving the previous database on failure. The dashboard indicates missing or stale data. To update manually:
+
+```sh
+docker compose run --rm --no-deps geoip-init
+```
+
+For local development:
+
+```sh
+python manage.py update_geoip
+```
+
+Local loopback/private requests show unknown locations. Do not trust arbitrary forwarded headers to simulate real visitors.

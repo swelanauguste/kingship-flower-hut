@@ -9,7 +9,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.vary import vary_on_headers
-from .models import MonitorCheck, Product, RequestDaily, UsageDaily
+from .models import LocationDaily, MonitorCheck, Product, RequestDaily, UsageDaily
+from .geoip_updates import database_status
 
 
 @never_cache
@@ -22,6 +23,8 @@ def insights(request):
     today = timezone.localdate()
     start = today - timedelta(days=days - 1)
     usage = UsageDaily.objects.filter(day__gte=start)
+    locations = LocationDaily.objects.filter(day__gte=start)
+    location_count = locations.aggregate(total=Sum('count', default=0))['total']
     page_events = ['catalogue_view', 'product_view', 'privacy_view']
     view_count = usage.filter(event__in=page_events).aggregate(total=Sum('count', default=0))['total']
     click_count = usage.filter(event__startswith='whatsapp_').aggregate(total=Sum('count', default=0))['total']
@@ -59,6 +62,11 @@ def insights(request):
         'routes': routes, 'latest_check': latest, 'stale_check': stale, 'uptime': uptime, 'check_count': check_count,
         'recent_checks': checks[:20], 'backup_time': backup_time, 'disk_free_gb': round(storage.free / (1024 ** 3), 1) if storage else None,
         'insights_enabled': settings.INSIGHTS_ENABLED,
+        'location_count': location_count, 'pre_location_views': max(0, view_count - location_count),
+        'countries': locations.values('country_code', 'country_name').annotate(total=Sum('count')).order_by('-total'),
+        'cities': locations.filter(status='located').exclude(city='').values('country_name', 'city').annotate(total=Sum('count')).order_by('-total')[:15],
+        'unknown_locations': locations.exclude(status='located').aggregate(total=Sum('count', default=0))['total'],
+        'geoip_database': database_status(),
     }
     template = 'shop/staff/partials/insights.html' if request.headers.get('HX-Request') == 'true' else 'shop/staff/insights.html'
     return render(request, template, context)

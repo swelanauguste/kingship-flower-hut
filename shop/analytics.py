@@ -7,7 +7,8 @@ from django.db import DatabaseError, models, transaction
 from django.db.models import F
 from django.db.models.functions import Greatest
 from django.utils import timezone
-from .models import RequestDaily, UsageDaily
+from .models import LocationDaily, RequestDaily, UsageDaily
+from .geolocation import locate_request
 
 logger = logging.getLogger(__name__)
 BOT_MARKERS = ('bot', 'spider', 'crawler', 'curl/', 'wget/', 'python-', 'headless', 'flowerhuntmonitor')
@@ -52,10 +53,14 @@ def record_usage(request, event, product_code=''):
     if not can_track_usage(request):
         return
     key = {'day': timezone.localdate(), 'event': event, 'product_code': product_code, **dimensions(request)}
+    location = locate_request(request) if event in {'catalogue_view', 'product_view', 'privacy_view'} else None
     try:
         with transaction.atomic():
             row, _ = UsageDaily.objects.get_or_create(**key)
             UsageDaily.objects.filter(pk=row.pk).update(count=F('count') + 1)
+            if location is not None:
+                place, _ = LocationDaily.objects.get_or_create(day=key['day'], **location)
+                LocationDaily.objects.filter(pk=place.pk).update(count=F('count') + 1)
     except DatabaseError:
         logger.warning('A usage aggregate could not be saved.')
 

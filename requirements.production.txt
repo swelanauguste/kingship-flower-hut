@@ -5,3 +5,4 @@ asgiref==3.13.0
 sqlparse==0.6.1
 gunicorn==27.0.1
 packaging==26.0
+maxminddb==3.3.0

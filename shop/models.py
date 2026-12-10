@@ -114,3 +114,15 @@ class MonitorCheck(models.Model):
 
     class Meta:
         ordering = ['-checked_at']
+
+
+class LocationDaily(models.Model):
+    day = models.DateField(db_index=True)
+    country_code = models.CharField(max_length=2, blank=True)
+    country_name = models.CharField(max_length=100, blank=True)
+    city = models.CharField(max_length=150, blank=True)
+    status = models.CharField(max_length=20, default='unknown')
+    count = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'country_code', 'country_name', 'city', 'status'], name='unique_daily_location')]

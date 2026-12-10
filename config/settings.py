@@ -32,6 +32,8 @@ WHATSAPP_NUMBER = os.environ.get('WHATSAPP_NUMBER', '17582845648')
 SITE_URL = os.environ.get('SITE_URL', 'https://flower-hunt.kingship.info').rstrip('/')
 INSIGHTS_ENABLED = os.environ.get('INSIGHTS_ENABLED', 'true').lower() == 'true'
 INSIGHTS_RETENTION_DAYS = 90
+GEOIP_DATABASE_PATH = Path(os.environ.get('GEOIP_DATABASE_PATH', BASE_DIR / 'geoip' / 'City.mmdb'))
+GEOIP_TRUSTED_PROXY_CIDRS = [value.strip() for value in os.environ.get('GEOIP_TRUSTED_PROXY_CIDRS', '').split(',') if value.strip()]
 if not DEBUG:
     STORAGES = {
         'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
