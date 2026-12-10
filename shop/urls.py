@@ -1,5 +1,5 @@
 from django.urls import path
-from . import insights_views, staff_views, views
+from . import enquiry_views, insights_views, staff_views, views
 app_name = 'shop'
 urlpatterns = [
     path('', views.catalogue, name='catalogue'),
@@ -9,6 +9,8 @@ urlpatterns = [
     path('go/whatsapp/', views.whatsapp_general, name='whatsapp-general'),
     path('go/whatsapp/<str:code>/', views.whatsapp_product, name='whatsapp-product'),
     path('flowers/<str:code>/', views.product_detail, name='product'),
+    path('flowers/<str:code>/enquire/', enquiry_views.enquiry, name='enquiry'),
+    path('flowers/<str:code>/enquire/open/', enquiry_views.open_whatsapp, name='enquiry-open'),
     path('staff/login/', staff_views.StaffLoginView.as_view(), name='staff-login'),
     path('staff/logout/', staff_views.staff_logout, name='staff-logout'),
     path('staff/', staff_views.staff_products, name='staff-products'),

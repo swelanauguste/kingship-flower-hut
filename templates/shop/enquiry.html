@@ -1,0 +1,11 @@
+{% extends 'shop/base.html' %}
+{% block content %}
+<section class="enquiry-page wrap">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="{% url 'shop:catalogue' %}#collection">All flowers</a><span>/</span><a href="{% url 'shop:product' product.code %}">{{ product.name }}</a><span>/</span><span>Your enquiry</span></nav>
+  <div class="enquiry-heading"><span class="eyebrow">A LITTLE PLANNING. A LOVELY GESTURE.</span><h1>Let’s make it <em>personal.</em></h1><p>Tell us a few details, then review your message before opening WhatsApp.</p></div>
+  <div class="enquiry-layout">
+    <aside class="enquiry-summary"><a class="enquiry-photo" href="{% url 'shop:product' product.code %}">{% include 'shop/partials/photo.html' with eager=True %}</a><div class="enquiry-summary-copy"><span class="eyebrow">ITEM {{ product.code }}</span><h2>{{ product.name }}</h2><p class="enquiry-price">EC${{ product.price|floatformat:2 }}</p><p class="field-help">Arrangement price. Availability, delivery options and the final price are confirmed in the chat.</p><a class="text-link" href="{% url 'shop:product' product.code %}">View flower details</a></div></aside>
+    {% if preview %}{% include 'shop/partials/enquiry_review.html' %}{% else %}{% include 'shop/partials/enquiry_form.html' %}{% endif %}
+  </div>
+</section>
+{% endblock %}

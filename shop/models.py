@@ -78,7 +78,7 @@ class Product(models.Model):
     @property
     def enquiry_url(self):
         from django.urls import reverse
-        return reverse('shop:whatsapp-product', args=[self.code])
+        return reverse('shop:enquiry', args=[self.code])
 
 
 class UsageDaily(models.Model):

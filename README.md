@@ -101,3 +101,19 @@ python manage.py update_geoip
 ```
 
 Local loopback/private requests show unknown locations. Do not trust arbitrary forwarded headers to simulate real visitors.
+
+## Local WhatsApp enquiry form
+
+Product cards and product pages now open a short enquiry form. Customers choose a preferred date, collection or delivery, an optional card message, and a town/area when requesting delivery. The next step shows an editable WhatsApp draft; the final button opens WhatsApp, where the customer chooses whether to send it. Availability, final price and delivery options are confirmed in the chat. Enquiry details are processed in POST requests and are not saved in the site's database or analytics.
+
+For local testing, seed the reference arrangements without overwriting existing edits:
+
+```sh
+python manage.py migrate
+python manage.py seed_products
+python manage.py runserver 8009
+```
+
+Open `/flowers/FH-002/enquire/?demo=collection` or `/flowers/FH-002/enquire/?demo=delivery`. The local example links fill a date seven days ahead and fictional card text; the delivery example uses Castries as the area. Example links and prefilled demo values are available only with `DJANGO_DEBUG=true`. Review and Edit stay on the website; only Open WhatsApp leaves it. Merely reviewing a draft does not increment WhatsApp-open analytics.
+
+Run `python manage.py test` to verify date validation, conditional delivery requirements, editing, CSRF protection, message encoding, current prices, and unavailable arrangements. Tests inspect redirects without contacting WhatsApp. No database migration is needed for the enquiry feature. The gateway configuration includes larger response-header buffers for long Unicode WhatsApp drafts when this local change is deployed later.

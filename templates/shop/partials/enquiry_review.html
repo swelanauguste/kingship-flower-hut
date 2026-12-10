@@ -1,0 +1,7 @@
+<div id="enquiry-panel" class="enquiry-panel enquiry-review">
+<span class="eyebrow">YOUR MESSAGE IS READY</span><h2>A little lovely, <em>almost on its way.</em></h2><p class="enquiry-intro">Check your draft below. Nothing has been sent or reserved.</p>
+<pre class="enquiry-message" aria-label="Your WhatsApp message">{{ message }}</pre>
+<div class="enquiry-review-actions"><form action="{% url 'shop:enquiry-open' product.code %}" method="post" target="_blank" rel="noopener">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}<button class="button whatsapp-button" type="submit">{% include 'shop/partials/whatsapp.html' %} Open WhatsApp</button></form>
+<form action="{% url 'shop:enquiry' product.code %}" method="post" hx-post="{% url 'shop:enquiry' product.code %}" hx-target="#enquiry-panel" hx-swap="outerHTML show:top">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}<button class="staff-secondary" type="submit" name="edit" value="1">Edit details</button></form></div>
+<p class="enquiry-privacy">WhatsApp will open with this draft addressed to Flower Hunt. Tap Send in WhatsApp when you’re ready. We’ll confirm availability and the final arrangements there.</p>
+</div>

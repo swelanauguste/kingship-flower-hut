@@ -1,0 +1,13 @@
+<div id="enquiry-panel" class="enquiry-panel">
+<span class="eyebrow">YOUR ENQUIRY DETAILS</span><h2>A date. A little message.</h2><p class="enquiry-intro">We’ll help with the lovely details from here.</p>
+{% if show_examples %}<div class="enquiry-examples"><span>Local testing · fill an example</span><a href="{% url 'shop:enquiry' product.code %}?demo=collection">Collection example</a><a href="{% url 'shop:enquiry' product.code %}?demo=delivery">Delivery example</a></div>{% endif %}
+<form action="{% url 'shop:enquiry' product.code %}" method="post" class="enquiry-form" data-fulfilment="{{ form.fulfilment.value|default_if_none:'' }}" x-data="{ fulfilment: $el.dataset.fulfilment }" hx-post="{% url 'shop:enquiry' product.code %}" hx-target="#enquiry-panel" hx-swap="outerHTML show:top" hx-indicator="#enquiry-saving">
+{% csrf_token %}
+{% if form.errors %}<div class="form-errors" role="alert"><p>Please check the details below.</p>{{ form.non_field_errors }}</div>{% endif %}
+<div class="form-field">{{ form.preferred_date.label_tag }}{{ form.preferred_date }}<p class="field-help" id="id_preferred_date_helptext">{{ form.preferred_date.help_text }}</p>{% if form.preferred_date.errors %}<div class="field-errors" role="alert">{{ form.preferred_date.errors }}</div>{% endif %}</div>
+<fieldset class="enquiry-fulfilment"><legend>{{ form.fulfilment.label }}</legend><div class="enquiry-choices">{% for choice in form.fulfilment %}<label class="enquiry-choice">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>{% endfor %}</div>{% if form.fulfilment.errors %}<div class="field-errors" role="alert">{{ form.fulfilment.errors }}</div>{% endif %}</fieldset>
+<div class="form-field" x-show="fulfilment === 'delivery'">{{ form.delivery_area.label_tag }}{{ form.delivery_area }}<p class="field-help" id="id_delivery_area_helptext">{{ form.delivery_area.help_text }}</p>{% if form.delivery_area.errors %}<div class="field-errors" role="alert">{{ form.delivery_area.errors }}</div>{% endif %}</div>
+<div class="form-field">{{ form.card_message.label_tag }}{{ form.card_message }}<p class="field-help" id="id_card_message_helptext">{{ form.card_message.help_text }}</p>{% if form.card_message.errors %}<div class="field-errors" role="alert">{{ form.card_message.errors }}</div>{% endif %}</div>
+<div class="enquiry-form-actions"><button type="submit" class="button">Review your message</button><span id="enquiry-saving" class="htmx-indicator" role="status">Preparing your message…</span></div>
+<p class="enquiry-privacy">Your enquiry details aren’t saved on this website. You’ll review the draft before opening WhatsApp, and choose when to send it.</p>
+</form></div>
