@@ -1,0 +1,13 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<a class="staff-back" href="{% url 'shop:staff-products' %}">Back to your flowers</a>
+<div class="staff-heading"><div><h1>{% if product %}A little refresh.{% else %}A new little lovely.{% endif %}</h1><p>{% if product %}Editing {{ product.name }} · <strong>{{ product.code }}</strong>{% else %}Your item code will be generated when you save this flower.{% endif %}</p></div></div>
+<form method="post" enctype="multipart/form-data" class="staff-form staff-product-form" x-data="{ preview: '' }">{% csrf_token %}
+{% if form.errors %}<div class="form-errors" role="alert"><p>Please check the highlighted fields.</p>{{ form.non_field_errors }}</div>{% endif %}
+<div class="staff-edit-layout"><div class="staff-fields">
+{% for field in form %}{% if field.name != 'image' %}<div class="form-field {% if field.field.widget.input_type == 'checkbox' %}checkbox-field{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}<label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}{% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}{% if field.errors %}<div class="field-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endif %}{% endfor %}
+</div><aside class="staff-photo-panel"><h2>Flower photo</h2>{% if product and product.image_url %}<div class="staff-current-photo" x-show="!preview">{% include 'shop/partials/photo.html' %}</div>{% else %}<div class="staff-photo-empty" x-show="!preview">❀<span>Add a photo to help it shine.</span></div>{% endif %}<img class="staff-upload-preview" x-show="preview" :src="preview" alt="Preview of selected flower photo" x-cloak>
+<div class="form-field">{{ form.image.label_tag }}{{ form.image }}<p class="field-help" id="id_image_helptext">{{ form.image.help_text }}</p>{% if form.image.errors %}<div class="field-errors" role="alert">{{ form.image.errors }}</div>{% endif %}</div></aside></div>
+<div class="staff-form-actions"><button class="button" type="submit">{% if product %}Save changes{% else %}Create flower{% endif %}</button><a class="staff-secondary" href="{% url 'shop:staff-products' %}">Cancel</a></div>
+</form>
+{% endblock %}

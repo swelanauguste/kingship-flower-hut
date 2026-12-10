@@ -1,0 +1,6 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<div class="staff-heading"><div><h1>Your flowers.</h1><p>Keep the collection fresh. New flowers get an item code automatically.</p></div><a class="button" href="{% url 'shop:staff-product-create' %}">Add a flower <span>＋</span></a></div>
+<form class="staff-search" method="get" hx-get="{% url 'shop:staff-products' %}" hx-target="#staff-products" hx-trigger="input changed delay:350ms from:input, submit" hx-indicator="#staff-search-loading"><label class="search-box"><span class="sr-only">Search flower name or item code</span><input id="staff-flower-search" type="search" name="q" value="{{ query }}" placeholder="Search flower name or item code"></label><button type="submit" class="staff-secondary">Search</button><span id="staff-search-loading" class="htmx-indicator" role="status">Finding flowers…</span></form>
+{% include 'shop/staff/partials/products.html' %}
+{% endblock %}

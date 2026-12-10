@@ -1,0 +1,1 @@
+{% if product.image_url %}<div class="photo-source {{ product.photo_style }}"><img src="{{ product.image_url }}" alt="{{ product.name }} flower arrangement" {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async"></div>{% else %}<div class="photo-placeholder" aria-label="Photo coming soon">✿</div>{% endif %}

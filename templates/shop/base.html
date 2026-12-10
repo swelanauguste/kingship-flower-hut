@@ -1,0 +1,27 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#722c43">
+  <title>{% block title %}Flower Hunt · A little joy, in full bloom{% endblock %}</title>
+  <meta name="description" content="Flowers for the big days and the little moments. Browse Flower Hunt’s arrangements in Saint Lucia and enquire directly on WhatsApp.">
+  <link rel="icon" href="{% static 'images/favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'css/store.css' %}">
+  <script defer src="{% static 'js/store.js' %}"></script>
+  <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
+  <script defer src="{% static 'vendor/htmx.min.js' %}"></script>
+</head>
+<body x-data="{ mobileOpen: false }">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="announcement">A little joy, delivered in flowers. <span>Made with love in Saint Lucia</span> <b>✿</b></div>
+<header class="header wrap">
+  <a class="wordmark" href="{% url 'shop:catalogue' %}" aria-label="Flower Hunt home"><span class="brand-flower">✿</span><span>flower hunt<span class="brand-sub">FLOWERS & LITTLE JOYS</span></span><span class="wordmark-dot">.</span></a>
+  <nav class="desktop-nav" aria-label="Main navigation"><a href="{% url 'shop:catalogue' %}#collection">Shop flowers</a><a href="{% url 'shop:catalogue' %}#how-it-works">How to order</a><a href="{% url 'shop:catalogue' %}#our-story">Our little story</a></nav>
+  <a class="header-chat" href="{{ store_whatsapp }}" target="_blank" rel="noopener">{% include 'shop/partials/whatsapp.html' %}<span>Let’s chat</span></a>
+  <button class="menu-toggle" @click="mobileOpen = !mobileOpen" :aria-expanded="mobileOpen" aria-controls="mobile-nav" aria-label="Toggle menu">☰</button>
+</header>
+<nav id="mobile-nav" class="mobile-nav" x-show="mobileOpen" x-cloak @click="mobileOpen = false" aria-label="Mobile navigation"><a href="{% url 'shop:catalogue' %}#collection">Shop flowers</a><a href="{% url 'shop:catalogue' %}#how-it-works">How to order</a><a href="{% url 'shop:catalogue' %}#our-story">Our little story</a></nav>
+<main id="main">{% block content %}{% endblock %}</main>
+<div class="staff-entry wrap"><a href="{% if user.is_staff %}{% url 'shop:staff-products' %}{% else %}{% url 'shop:staff-login' %}{% endif %}">{% if user.is_staff %}Manage flowers{% else %}Staff sign in{% endif %}</a></div>
+<footer class="footer"><div class="wrap footer-top"><a class="wordmark" href="{% url 'shop:catalogue' %}"><span class="brand-flower">✿</span><span>flower hunt<span class="brand-sub">FLOWERS & LITTLE JOYS</span></span></a><p>A thoughtful gesture.<br>A beautiful little moment.</p><div><span class="eyebrow">SAY HELLO</span><a href="{{ store_whatsapp }}" target="_blank" rel="noopener">WhatsApp · (758) 284-5648</a><span>Saint Lucia, with love.</span></div></div><div class="wrap footer-bottom"><span>© {% now 'Y' %} Flower Hunt. All things lovely.</span><span>Every bloom tells a story. ✿</span></div></footer>
+</body></html>

@@ -1,0 +1,4 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<div class="staff-delete"><span class="eyebrow">REMOVE FROM THE COLLECTION</span><h1>Delete this flower?</h1><p><strong>{{ product.name }} · {{ product.code }}</strong></p><p>This permanently removes the flower from the catalogue. Its item code will not be reused.</p><p>To keep the flower for later, edit it and turn off “Available for enquiries” instead.</p><form method="post" class="staff-form-actions">{% csrf_token %}<button class="button danger-button" type="submit">Delete flower</button><a class="staff-secondary" href="{% url 'shop:staff-products' %}">Keep flower</a></form></div>
+{% endblock %}

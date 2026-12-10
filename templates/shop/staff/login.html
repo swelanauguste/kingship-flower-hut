@@ -1,0 +1,10 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<div class="staff-login"><span class="eyebrow">A LITTLE BEHIND THE SCENES</span><h1>Welcome back.</h1><p>Sign in to look after the flowers.</p>
+<form method="post" class="staff-form">{% csrf_token %}
+{% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form %}<div class="form-field">{{ field.label_tag }}{{ field }}{% if field.errors %}<div class="field-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+<button class="button" type="submit">Sign in</button>
+</form><p class="staff-help">Need access? Ask the shop owner to create your staff account.</p></div>
+{% endblock %}

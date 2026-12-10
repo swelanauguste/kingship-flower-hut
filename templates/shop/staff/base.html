@@ -1,0 +1,9 @@
+{% extends 'shop/base.html' %}
+{% block title %}Staff · Flower Hunt{% endblock %}
+{% block content %}
+<section class="staff-area wrap">
+  <div class="staff-bar"><a href="{% url 'shop:staff-products' %}" class="eyebrow">FLOWER HUNT / STAFF</a>{% if user.is_authenticated and user.is_staff %}<div><span>Hi, {{ user.get_short_name|default:user.username }}</span><form action="{% url 'shop:staff-logout' %}" method="post">{% csrf_token %}<button class="staff-text-button" type="submit">Sign out</button></form></div>{% endif %}</div>
+  {% if messages %}<div class="staff-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+  {% block staff_content %}{% endblock %}
+</section>
+{% endblock %}
