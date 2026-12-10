@@ -77,3 +77,13 @@ Tests use a temporary test database and do not change store data. The health end
 `check --deploy` intentionally reports the HSTS subdomain/preload advisories: only this hostname is configured, and the site has not been enrolled in a browser preload list. HTTPS redirection, secure cookies, and HSTS for this hostname are enabled.
 
 For an application rollback, restore the previous `IMAGE_TAG` in `.env` and run `docker compose up -d --no-build --wait`. If the release changed the schema incompatibly, restore the matching database/media backup while the app is stopped.
+
+## SEO and superuser insights
+
+This release adds `/sitemap.xml`, `/robots.txt`, canonical/social metadata, product structured data and a lowercase `kingship` footer credit. Search engines still need to discover and crawl the pages. Submit `https://flower-hunt.kingship.info/sitemap.xml` through your Search Console account if you use one.
+
+The usage/health dashboard is at `/staff/insights/` and is **superuser-only**. Ordinary flower-management staff cannot read it or its HTMX responses. Create the owner using `docker compose exec app python manage.py createsuperuser`; no default credentials are shipped.
+
+The additional `monitor` service uses the same app image, probes the public HTTPS site about once per minute, and writes samples into the existing persistent database. It joins `shared-proxy` for outbound connectivity and exposes no ports. `docker compose logs --tail=30 monitor` shows probe results. Restart policies and Docker health checks remain enabled. Alerts are visible in the dashboard and container logs; no outbound notifications are configured.
+
+Daily aggregate usage, HTTP metrics and uptime samples are retained for 90 days. Backups include these tables. Production asset URLs are content-hashed by `collectstatic`; leave the generated static volume intact until the next successful collection.

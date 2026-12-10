@@ -57,3 +57,27 @@ After updating an existing installation, run `python manage.py migrate` before s
 ## Docker production deployment
 
 See [deploy/README.md](deploy/README.md) for the Pangolin routing, persistent SQLite/photo volumes, staff account setup, backups, updates, and recovery procedures. Production uses `Dockerfile`, `compose.yaml`, and `.env.production`; no host ports are exposed.
+
+## SEO, usage and monitoring
+
+Public pages include canonical URLs, unique descriptions, Open Graph/Twitter metadata, and safe JSON-LD for the florist, website, products, prices in XCD, availability, and breadcrumbs. `/sitemap.xml` lists public pages and `/robots.txt` points crawlers to it. Staff/admin/error pages are marked `noindex`; filtered catalogue URLs canonicalize to the home page and are not indexed. Production static assets use hashed filenames so updates are not hidden by browser caches. The footer credits [kingship](https://kingship.info) in lowercase.
+
+**Only active superusers** can open `/staff/insights/`, including its HTMX responses. Ordinary staff receive HTTP 403 and do not see the menu link. Flower management remains available to active staff.
+
+The dashboard shows page views, popular flowers, WhatsApp link opens, search/filter interactions, broad referrer/device categories, daily trends, application response times, HTTP errors, uptime samples, latest backup time, and free disk space. Counts are interactions, not unique visitors, messages sent, or completed orders. Counting begins when this release is deployed; there is no historical backfill. Usage statistics exclude signed-in staff, recognised bots, Do Not Track and Global Privacy Control requests. Referrer categories are based on individual page requests, not visitor attribution. Some bots can evade user-agent detection.
+
+Analytics use daily aggregates in SQLite, without analytics cookies, visitor identifiers, raw IP addresses, full user-agent strings, referring URLs or search text. Public details are available at `/privacy/`. Operational metrics include protected routes but store only route names, status codes, counts and timing totals. Live data is automatically pruned after 90 days by the monitor service; recovery backups have their separate retention.
+
+The `monitor` Docker service checks the public HTTPS health endpoint and actual storefront content about once per minute, records failures and restarts automatically. It also prunes old analytics. It has no Docker socket access. Stale monitoring is highlighted in the dashboard after three minutes. Availability is a percentage of samples since monitoring began, not a historical SLA. No email, SMS or third-party alert integration is configured. Application and proxy logs remain available through Docker.
+
+Set `SITE_URL` to the public canonical HTTPS origin if the domain changes. Set `INSIGHTS_ENABLED=false` to disable usage/request aggregation. To probe immediately:
+
+```sh
+docker compose exec monitor python manage.py monitor_store --once
+```
+
+To create your first superuser in production:
+
+```sh
+docker compose exec app python manage.py createsuperuser
+```

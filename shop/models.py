@@ -74,3 +74,43 @@ class Product(models.Model):
     def whatsapp_url(self):
         message = f'Hi Flower Hunt! I’d like to enquire about item {self.code} — {self.name} (EC${self.price:.2f}). Is it available?'
         return f'https://wa.me/{settings.WHATSAPP_NUMBER}?{urlencode({"text": message})}'
+
+    @property
+    def enquiry_url(self):
+        from django.urls import reverse
+        return reverse('shop:whatsapp-product', args=[self.code])
+
+
+class UsageDaily(models.Model):
+    day = models.DateField(db_index=True)
+    event = models.CharField(max_length=30)
+    product_code = models.CharField(max_length=24, blank=True)
+    source = models.CharField(max_length=24)
+    device = models.CharField(max_length=12)
+    count = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'event', 'product_code', 'source', 'device'], name='unique_daily_usage')]
+
+
+class RequestDaily(models.Model):
+    day = models.DateField(db_index=True)
+    route = models.CharField(max_length=100)
+    status_code = models.PositiveSmallIntegerField()
+    count = models.PositiveBigIntegerField(default=0)
+    total_ms = models.FloatField(default=0)
+    max_ms = models.FloatField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'route', 'status_code'], name='unique_daily_request')]
+
+
+class MonitorCheck(models.Model):
+    checked_at = models.DateTimeField(db_index=True)
+    healthy = models.BooleanField()
+    duration_ms = models.PositiveIntegerField()
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    detail = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ['-checked_at']

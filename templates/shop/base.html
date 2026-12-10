@@ -3,15 +3,29 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#722c43">
-  <title>{% block title %}Flower Hunt · A little joy, in full bloom{% endblock %}</title>
-  <meta name="description" content="Flowers for the big days and the little moments. Browse Flower Hunt’s arrangements in Saint Lucia and enquire directly on WhatsApp.">
+  <title>{% block title %}{{ seo.title }}{% endblock %}</title>
+  <meta name="description" content="{{ seo.description }}">
+  <meta name="robots" content="{{ seo.robots }}">
+  <link rel="canonical" href="{{ seo.canonical }}">
+  <meta property="og:site_name" content="Flower Hunt">
+  <meta property="og:type" content="{{ seo.type }}">
+  <meta property="og:title" content="{{ seo.title }}">
+  <meta property="og:description" content="{{ seo.description }}">
+  <meta property="og:url" content="{{ seo.canonical }}">
+  <meta property="og:locale" content="en_LC">
+  {% if seo.image %}<meta property="og:image" content="{{ seo.image }}"><meta property="og:image:alt" content="Flower arrangement from Flower Hunt">{% endif %}
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ seo.title }}">
+  <meta name="twitter:description" content="{{ seo.description }}">
+  {% if seo.image %}<meta name="twitter:image" content="{{ seo.image }}">{% endif %}
+  {% if seo.schema %}<script type="application/ld+json">{{ seo.schema }}</script>{% endif %}
   <link rel="icon" href="{% static 'images/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'css/store.css' %}">
   <script defer src="{% static 'js/store.js' %}"></script>
   <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
   <script defer src="{% static 'vendor/htmx.min.js' %}"></script>
 </head>
-<body x-data="{ mobileOpen: false }">
+<body data-storefront="flower-hunt" x-data="{ mobileOpen: false }">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="announcement">A little joy, delivered in flowers. <span>Made with love in Saint Lucia</span> <b>✿</b></div>
 <header class="header wrap">
@@ -23,5 +37,5 @@
 <nav id="mobile-nav" class="mobile-nav" x-show="mobileOpen" x-cloak @click="mobileOpen = false" aria-label="Mobile navigation"><a href="{% url 'shop:catalogue' %}#collection">Shop flowers</a><a href="{% url 'shop:catalogue' %}#how-it-works">How to order</a><a href="{% url 'shop:catalogue' %}#our-story">Our little story</a></nav>
 <main id="main">{% block content %}{% endblock %}</main>
 <div class="staff-entry wrap"><a href="{% if user.is_staff %}{% url 'shop:staff-products' %}{% else %}{% url 'shop:staff-login' %}{% endif %}">{% if user.is_staff %}Manage flowers{% else %}Staff sign in{% endif %}</a></div>
-<footer class="footer"><div class="wrap footer-top"><a class="wordmark" href="{% url 'shop:catalogue' %}"><span class="brand-flower">✿</span><span>flower hunt<span class="brand-sub">FLOWERS & LITTLE JOYS</span></span></a><p>A thoughtful gesture.<br>A beautiful little moment.</p><div><span class="eyebrow">SAY HELLO</span><a href="{{ store_whatsapp }}" target="_blank" rel="noopener">WhatsApp · (758) 284-5648</a><span>Saint Lucia, with love.</span></div></div><div class="wrap footer-bottom"><span>© {% now 'Y' %} Flower Hunt. All things lovely.</span><span>Every bloom tells a story. ✿</span></div></footer>
+<footer class="footer"><div class="wrap footer-top"><a class="wordmark" href="{% url 'shop:catalogue' %}"><span class="brand-flower">✿</span><span>flower hunt<span class="brand-sub">FLOWERS & LITTLE JOYS</span></span></a><p>A thoughtful gesture.<br>A beautiful little moment.</p><div><span class="eyebrow">SAY HELLO</span><a href="{{ store_whatsapp }}" target="_blank" rel="noopener">WhatsApp · (758) 284-5648</a><span>Saint Lucia, with love.</span></div></div><div class="wrap footer-bottom"><span>© {% now 'Y' %} Flower Hunt. All things lovely.</span><a href="{% url 'shop:privacy' %}">Privacy</a><a class="site-credit" href="https://kingship.info" target="_blank" rel="noopener">Built by <strong>kingship</strong></a></div></footer>
 </body></html>

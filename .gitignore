@@ -232,3 +232,7 @@ staticfiles/
 backups/
 *.sqlite3-wal
 *.sqlite3-shm
+
+.env.*
+!.env.example
+!.env.production.example
