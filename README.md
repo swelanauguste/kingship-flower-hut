@@ -50,7 +50,7 @@ To set up the owner account, run:
 python manage.py createsuperuser
 ```
 
-The owner can sign in at `/staff/` and `/admin/`. To add employees, create users through **Admin → Users**, set a password and enable **Active** and **Staff status**. Every active staff account can manage the full flower catalogue through `/staff/`; Django admin access to other models still requires their corresponding permissions. Removing Staff status revokes catalogue management access. There is no public staff registration. Staff sessions can be ended with **Sign out**.
+The owner can sign in at `/staff/` and `/admin/`. To add employees, open **Staff & progress → Add staff** at `/staff/team/`. Superusers can choose **Staff** or **Manager** when creating an account. To promote an existing employee, use **Admin → Users**, enable **Active** and **Staff status**, and add them to the **Managers** group. Every active staff account can manage the full flower catalogue through `/staff/`; Django admin access to other models still requires their corresponding permissions. Removing Staff status revokes catalogue management access. There is no public staff registration. Staff sessions can be ended with **Sign out**.
 
 After updating an existing installation, run `python manage.py migrate` before starting the server. This reserves existing item numbers before automatic numbering begins.
 
@@ -133,3 +133,15 @@ Use an existing active staff account (or create one with `python manage.py creat
 Migration `0006` adds website submission metadata and the order/payment tables without removing existing data. Apply it locally before testing. Production deployment must back up SQLite and uploads, rebuild the image, and run migrations using the existing deployment process; never seed demo records in production. This feature is local until explicitly deployed.
 
 Customer enquiries, order agreements, payment receipts and history are private staff records included in database backups. They are separate from anonymous usage analytics and are not pruned by the 90-day analytics retention job. Staff pages require active staff access and use no-store/noindex responses. History is retained by the application; it is not a tamper-proof accounting ledger for database administrators.
+
+## Managers and staff progress
+
+Run `python manage.py migrate` to install the Managers group and its staff-management permission. A superuser can create the first manager under **Staff & progress → Add staff**, or assign an existing active staff user to **Managers** in Django admin. No account or default password is seeded.
+
+Managers keep the normal staff tools and can add regular staff accounts and review each employee’s enquiry, order-stage and payment activity at `/staff/team/`. The activity view shows who made each recorded change, when it happened, and the current enquiry/order status, with links to the full record. Counts reflect records worked on, not assignments or individual performance scores. Catalogue edits are not included in this history.
+
+Managers cannot create managers or superusers, change permissions, access Usage & health, or void payments. Superusers retain access to every function, including staff management, manager creation, Django admin, insights and payment voids. Only superusers should be granted user/group editing permissions in Django admin. Remove the Managers group to revoke the manager role; remove Staff status or disable the account to revoke staff-area access. Manager creation and progress pages use the same private, no-store/noindex protections as other staff pages. Deploy these changes through the existing backup, rebuild and migration process.
+
+For local demo accounts and attributed progress, run `python manage.py seed_team`. This seeds the existing fictional enquiries/orders plus `demo-manager`, `demo-staff-anna` and `demo-staff-jay`. Random passwords are printed only when accounts are first created. Rerunning preserves existing passwords, account roles and staff edits. The command refuses production (`DJANGO_DEBUG=false`).
+
+For a fuller local demo, run `python manage.py seed_workflows`. This includes `seed_team`, adds three placeholder flowers with **Photo pending**, and seven additional enquiry examples covering overdue follow-up, every order stage, unpaid/deposit/full payments, and attributed staff/manager activity. All customers and receipts are fictional. Rerunning preserves existing records and uploaded photos; production seeding is refused.

@@ -1,0 +1,10 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<a class="staff-back" href="{% url 'shop:staff-team' %}">Back to staff</a>
+<div class="staff-heading"><div><h1>Add a staff account</h1><p>New accounts can sign in to the staff area. Share their credentials privately.</p></div></div>
+<form method="post" class="staff-form tracking-form">{% csrf_token %}
+{% if form.errors %}<div class="form-errors" role="alert"><p>Please check the details below.</p>{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form %}<div class="form-field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<div class="field-help">{{ field.help_text }}</div>{% endif %}{% if field.errors %}<div class="field-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+<div class="staff-form-actions"><button class="button" type="submit">Create account</button><a class="staff-secondary" href="{% url 'shop:staff-team' %}">Cancel</a></div>
+</form>
+{% endblock %}

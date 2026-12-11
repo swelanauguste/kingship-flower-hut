@@ -1,0 +1,8 @@
+{% extends 'shop/staff/base.html' %}
+{% block staff_content %}
+<div class="staff-heading"><div><h1>Staff &amp; progress</h1><p>Review staff activity and add accounts for your team.</p></div><a class="button" href="{% url 'shop:staff-account-create' %}">Add staff</a></div>
+<div class="insights-box staff-table-scroll"><table class="staff-table"><thead><tr><th>Staff member</th><th>Role</th><th>Account</th><th>Progress</th></tr></thead><tbody>
+{% for member in page %}<tr><td><strong>{{ member.get_full_name|default:member.username }}</strong><span class="tracking-meta">{{ member.username }}</span></td><td>{% if member.is_superuser %}Superuser{% elif member.has_perm_manager %}Manager{% else %}Staff{% endif %}</td><td>{% if member.is_active %}Active{% else %}Inactive{% endif %}</td><td><a href="{% url 'shop:staff-progress' member.pk %}">View activity</a></td></tr>{% empty %}<tr><td colspan="4">No staff accounts yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<nav class="tracking-pagination" aria-label="Staff pages">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>
+{% endblock %}

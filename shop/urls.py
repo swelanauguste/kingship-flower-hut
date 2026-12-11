@@ -1,5 +1,5 @@
 from django.urls import path
-from . import order_views, enquiry_views, insights_views, staff_enquiry_views, staff_views, views
+from . import order_views, enquiry_views, insights_views, staff_enquiry_views, staff_views, team_views, views
 app_name = 'shop'
 urlpatterns = [
     path('', views.catalogue, name='catalogue'),
@@ -17,6 +17,9 @@ urlpatterns = [
     path('staff/login/', staff_views.StaffLoginView.as_view(), name='staff-login'),
     path('staff/logout/', staff_views.staff_logout, name='staff-logout'),
     path('staff/', staff_views.staff_products, name='staff-products'),
+    path('staff/team/', team_views.team, name='staff-team'),
+    path('staff/team/new/', team_views.add_staff, name='staff-account-create'),
+    path('staff/team/<int:pk>/', team_views.staff_progress, name='staff-progress'),
     path('staff/enquiries/', staff_enquiry_views.enquiry_list, name='staff-enquiries'),
     path('staff/enquiries/new/', staff_enquiry_views.enquiry_form, name='staff-enquiry-create'),
     path('staff/enquiries/<int:pk>/', staff_enquiry_views.enquiry_detail, name='staff-enquiry-detail'),

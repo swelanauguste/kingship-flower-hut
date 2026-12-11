@@ -160,6 +160,7 @@ class StaffEnquiry(models.Model):
     class Meta:
         ordering = ['-updated_at', '-pk']
         verbose_name_plural = 'staff enquiries'
+        permissions = [('manage_staff', 'Can add staff and review staff progress')]
 
     @property
     def reference(self):

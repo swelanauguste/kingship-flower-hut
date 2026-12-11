@@ -1,5 +1,6 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.core.exceptions import ValidationError
 from .models import Product, StaffEnquiry, Order, Payment
 
@@ -9,6 +10,20 @@ class StaffAuthenticationForm(AuthenticationForm):
         super().confirm_login_allowed(user)
         if not user.is_staff:
             raise ValidationError('This area is for Flower Hut staff.', code='not_staff')
+
+
+class StaffAccountForm(UserCreationForm):
+    role = forms.ChoiceField(choices=[('staff', 'Staff'), ('manager', 'Manager')])
+
+    class Meta:
+        model = get_user_model()
+        fields = ['username', 'first_name', 'last_name', 'email']
+
+    def __init__(self, *args, can_create_manager=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not can_create_manager:
+            # Never accept privilege fields from a manager's POST data.
+            self.fields.pop('role')
 
 
 class ProductForm(forms.ModelForm):

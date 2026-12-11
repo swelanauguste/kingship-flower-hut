@@ -30,7 +30,7 @@ Create the shop owner interactively; no production password is shipped or genera
 docker compose exec app python manage.py createsuperuser
 ```
 
-Sign in at `https://flower-hut.kingship.info/staff/`. The owner can add staff through `/admin/`.
+Sign in at `https://flower-hut.kingship.info/staff/`. The owner can add staff or managers through **Staff & progress → Add staff** at `/staff/team/`. Existing staff can be promoted through `/admin/` by adding them to the **Managers** group. Managers can add regular staff and review staff enquiry/order/payment progress; superusers retain all functions. Migrations create the Managers group without seeding accounts or passwords.
 
 ## Persistent data
 
