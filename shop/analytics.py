@@ -14,13 +14,13 @@ logger = logging.getLogger(__name__)
 BOT_MARKERS = ('bot', 'spider', 'crawler', 'curl/', 'wget/', 'python-', 'headless', 'flowerhuntmonitor')
 
 
-def can_track_usage(request):
+def can_track_usage(request, *, include_staff=False):
     agent = request.META.get('HTTP_USER_AGENT', '').lower()
     return (settings.INSIGHTS_ENABLED and bool(agent)
             and not any(marker in agent for marker in BOT_MARKERS)
             and request.META.get('HTTP_DNT') != '1'
             and request.META.get('HTTP_SEC_GPC') != '1'
-            and not getattr(request.user, 'is_staff', False))
+            and (include_staff or not getattr(request.user, 'is_staff', False)))
 
 
 def dimensions(request):
@@ -49,8 +49,8 @@ def dimensions(request):
     return {'source': source, 'device': device}
 
 
-def record_usage(request, event, product_code=''):
-    if not can_track_usage(request):
+def record_usage(request, event, product_code='', *, include_staff=False):
+    if not can_track_usage(request, include_staff=include_staff):
         return
     key = {'day': timezone.localdate(), 'event': event, 'product_code': product_code, **dimensions(request)}
     location = locate_request(request) if event in {'catalogue_view', 'product_view', 'privacy_view'} else None

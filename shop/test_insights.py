@@ -139,14 +139,27 @@ class UsageAndAccessTests(TestCase):
         for private in ['private recipient', 'private-query', BROWSER, '192.0.2.123']:
             self.assertNotIn(private, saved)
 
-    def test_staff_bots_dnt_and_gpc_are_excluded_from_usage(self):
+    def test_bots_and_privacy_opt_outs_are_excluded_from_usage(self):
         for headers in [{'HTTP_USER_AGENT': 'Googlebot'}, {'HTTP_USER_AGENT': BROWSER, 'HTTP_DNT': '1'}, {'HTTP_USER_AGENT': BROWSER, 'HTTP_SEC_GPC': '1'}]:
             self.client.get('/', **headers)
             self.client.get('/go/whatsapp/', **headers)
-        self.client.force_login(self.staff)
+        self.assertFalse(UsageDaily.objects.exists())
+
+    def test_signed_in_owner_whatsapp_clicks_appear_after_dashboard_refresh(self):
+        self.client.force_login(self.owner)
+        dashboard = '/staff/insights/'
+        self.assertEqual(self.client.get(dashboard).context['whatsapp_clicks'], 0)
         self.client.get('/', HTTP_USER_AGENT=BROWSER)
-        self.client.get('/go/whatsapp/', HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(UsageDaily.objects.count(), 0)
+        self.client.get('/flowers/FH-002/', HTTP_USER_AGENT=BROWSER)
+        product_link = '/go/whatsapp/FH-002/'
+        self.assertEqual(self.client.get(product_link, HTTP_USER_AGENT=BROWSER, HTTP_SEC_GPC='1').status_code, 302)
+        self.assertEqual(self.client.get(product_link, HTTP_USER_AGENT=BROWSER).status_code, 302)
+        self.assertEqual(self.client.get('/go/whatsapp/', HTTP_USER_AGENT=BROWSER).status_code, 302)
+        response = self.client.get(dashboard, HTTP_HX_REQUEST='true')
+        self.assertEqual(response.context['whatsapp_clicks'], 2)
+        self.assertEqual(response.context['views'], 0)
+        flower = response.context['popular'][0]
+        self.assertEqual((flower['product_code'], flower['whatsapp_clicks']), ('FH-002', 1))
 
     def test_insights_are_superuser_only_including_htmx(self):
         for headers in [{}, {'HTTP_HX_REQUEST': 'true'}]:

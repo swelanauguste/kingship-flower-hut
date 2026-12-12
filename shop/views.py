@@ -70,7 +70,7 @@ def _whatsapp_redirect(request, message, product_code=''):
             and 'prefetch' not in request.headers.get('Sec-Purpose', '').lower()
             and 'prefetch' not in request.headers.get('Purpose', '').lower()):
         event = 'whatsapp_product' if product_code else 'whatsapp_general'
-        record_usage(request, event, product_code)
+        record_usage(request, event, product_code, include_staff=True)
     return response
 
 
