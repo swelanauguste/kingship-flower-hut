@@ -94,17 +94,29 @@ class UsageAndAccessTests(TestCase):
         self.assertEqual((row.event, row.product_code, row.device, row.count), ('product_view', 'FH-001', 'Mobile', 2))
         self.assertFalse(response.cookies)
 
-    def test_legacy_product_links_redirect_to_site_form_without_counting_a_submission(self):
+    @override_settings(WHATSAPP_NUMBER='17582845648', SITE_URL='https://flowers.example')
+    def test_product_whatsapp_link_prefills_item_details_without_counting_a_submission(self):
         response = self.client.get('/go/whatsapp/FH-002/', HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(response.url, '/flowers/FH-002/enquire/')
+        destination = urlsplit(response.url)
+        self.assertEqual((destination.scheme, destination.netloc, destination.path), ('https', 'wa.me', '/17582845648'))
+        product = Product.objects.get(code='FH-002')
+        message = parse_qs(destination.query)['text'][0]
+        self.assertTrue(message.startswith('[Flower Hut website enquiry]\n'))
+        self.assertIn(f'item {product.code} — {product.name} (EC${product.price:.2f})', message)
+        self.assertEqual(message.splitlines()[-1], 'https://flowers.example/flowers/FH-002/')
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.assertFalse(UsageDaily.objects.exists())
         Product.objects.filter(code='FH-002').update(available=False)
         self.assertEqual(self.client.get('/go/whatsapp/FH-002/').status_code, 404)
 
-    def test_general_enquiry_has_no_open_redirect(self):
+    @override_settings(WHATSAPP_NUMBER='17582845648')
+    def test_general_whatsapp_enquiry_has_no_open_redirect(self):
         response = self.client.get('/go/whatsapp/?next=https://example.com', HTTP_USER_AGENT=BROWSER)
-        self.assertEqual(response.url, '/enquire/')
+        destination = urlsplit(response.url)
+        self.assertEqual((destination.scheme, destination.netloc, destination.path), ('https', 'wa.me', '/17582845648'))
+        message = parse_qs(destination.query)['text'][0]
+        self.assertTrue(message.startswith('[Flower Hut website enquiry]\n'))
+        self.assertIn('help choosing flowers', message)
         self.assertFalse(UsageDaily.objects.exists())
 
     def test_search_records_counts_and_categories_without_raw_text(self):

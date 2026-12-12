@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
+from .workflows import staff_workflow_required
 from .forms import StaffAccountForm
 from .models import EnquiryActivity, OrderActivity
 
@@ -20,6 +21,7 @@ def _require_manager(user):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 def team(request):
     _require_manager(request.user)
@@ -34,6 +36,7 @@ def team(request):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_http_methods(['GET', 'POST'])
 def add_staff(request):
     _require_manager(request.user)
@@ -57,6 +60,7 @@ def add_staff(request):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 def staff_progress(request, pk):
     _require_manager(request.user)

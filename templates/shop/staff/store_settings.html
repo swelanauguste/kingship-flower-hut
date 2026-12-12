@@ -1,0 +1,19 @@
+{% extends 'shop/staff/base.html' %}
+{% block title %}Store features · Flower Hut{% endblock %}
+{% block staff_content %}
+<div class="staff-heading"><div><h1>Store features</h1></div></div>
+<section class="insights-box">
+  <h2>In-app workflows</h2>
+  <p>Status: <strong>{% if workflows_enabled %}Enabled{% else %}Disabled{% endif %}</strong></p>
+  <p>Enable website enquiries, staff enquiries, orders and manual payment tracking, and Staff &amp; progress after the client has paid.</p>
+  <p>Customers can contact Flower Hut on WhatsApp in either mode. Existing records are kept when workflows are disabled.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% if workflows_enabled %}
+      <button class="staff-secondary" type="submit" name="workflows" value="disable">Disable in-app workflows</button>
+    {% else %}
+      <button class="button" type="submit" name="workflows" value="enable">Enable in-app workflows</button>
+    {% endif %}
+  </form>
+</section>
+{% endblock %}

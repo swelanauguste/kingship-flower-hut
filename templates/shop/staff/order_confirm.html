@@ -1,5 +1,41 @@
-{% extends 'shop/staff/base.html' %}{% block staff_content %}
+{% extends 'shop/staff/base.html' %}
+{% load static %}
+{% block staff_content %}
 <a class="staff-back" href="{% url 'shop:staff-enquiry-detail' enquiry.pk %}">Back to {{ enquiry.reference }}</a>
 <div class="staff-heading"><div><span class="eyebrow">CONFIRM THE ARRANGEMENTS</span><h1>Make it an order.</h1><p>{{ enquiry.customer_name }} · {{ enquiry.product_name }} × {{ enquiry.quantity }}</p></div></div>
-<div class="insights-box"><p>Check availability and the customer’s contact details before confirming. The order preserves these enquiry details and the price agreed below. Later enquiry or catalogue edits do not change it.</p><form method="post" class="staff-form">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}{% if field.is_hidden %}{{ field }}{% else %}<div class="form-field{% if field.name == 'availability_confirmed' %} checkbox-field{% endif %}">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}{{ field.errors }}</div>{% endif %}{% endfor %}<button class="button" type="submit">Confirm order</button></form></div>
+<div class="insights-box">
+  <p>Check availability and the customer’s contact details before confirming. The order preserves the agreed price and arrangements.</p>
+  <form id="order-confirmation-form" method="post" class="staff-form"
+        data-fulfilment="{{ form.fulfilment.value|default_if_none:'' }}"
+        data-subtotal="{{ form.flowers_subtotal.value|default_if_none:'' }}"
+        data-fee="{{ form.delivery_fee.value|default_if_none:'' }}"
+        x-data="{ fulfilment: $el.dataset.fulfilment, subtotal: $el.dataset.subtotal, fee: $el.dataset.fee }">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      {% if field.is_hidden %}
+        {{ field }}
+      {% else %}
+        {% if field.name == 'availability_confirmed' %}
+          <div x-cloak x-show="subtotal !== '' && (fulfilment !== 'delivery' || fee !== '')">
+            <strong>Agreed total <output for="id_flowers_subtotal id_delivery_fee" x-text="'EC$' + (Number(subtotal) + (fulfilment === 'delivery' ? Number(fee) : 0)).toFixed(2)"></output></strong>
+          </div>
+        {% endif %}
+        <div class="form-field{% if field.name == 'availability_confirmed' %} checkbox-field{% endif %}"
+             {% if field.name == 'delivery_fee' %}x-show="fulfilment === 'delivery'"{% endif %}>
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}
+          {% if field.name == 'flowers_subtotal' and enquiry.quoted_total is not None %}
+            <p class="field-help" x-show="fulfilment === 'delivery'">Enquiry quote on file EC${{ enquiry.quoted_total|floatformat:2 }}. Check what it includes before entering the flowers subtotal.</p>
+          {% endif %}
+          {{ field.errors }}
+        </div>
+      {% endif %}
+    {% endfor %}
+    <p class="field-help">After confirming, review the WhatsApp draft and send it to the customer.</p>
+    <p data-confirmation-error class="field-errors" role="alert" hidden>We couldn’t load the confirmation. Try again to check whether the order was saved.</p>
+    <button class="button" type="submit">Confirm order</button>
+  </form>
+</div>
+<script defer src="{% static 'js/order-confirmation.js' %}"></script>
 {% endblock %}

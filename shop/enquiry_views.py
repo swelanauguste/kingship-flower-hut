@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 from django.views.decorators.vary import vary_on_headers
+from .workflows import website_enquiry_required
 from .analytics import record_usage
 from .forms import CustomerEnquiryForm
 from .models import Product, StaffEnquiry, EnquiryActivity
@@ -27,6 +28,7 @@ def _render(request, product, form, preview=False):
 
 
 @never_cache
+@website_enquiry_required
 @vary_on_headers('HX-Request')
 @require_http_methods(['GET', 'POST'])
 def enquiry(request, code=None):
@@ -50,6 +52,7 @@ def enquiry(request, code=None):
 
 
 @never_cache
+@website_enquiry_required
 @require_POST
 def submit_enquiry(request, code=None):
     product = get_object_or_404(Product, code=code, available=True) if code else None
@@ -82,6 +85,7 @@ def submit_enquiry(request, code=None):
 
 
 @never_cache
+@website_enquiry_required
 @require_safe
 def enquiry_received(request):
     reference = request.session.get('enquiry_receipt')

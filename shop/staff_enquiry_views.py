@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 from django.views.decorators.vary import vary_on_headers
+from .workflows import staff_workflow_required
 from .forms import StaffEnquiryForm, StaffEnquiryNoteForm, StaffEnquiryStatusForm
 from .models import EnquiryActivity, StaffEnquiry
 
@@ -17,6 +18,7 @@ CLOSED = [StaffEnquiry.Status.COMPLETED, StaffEnquiry.Status.CANCELLED]
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 @vary_on_headers('HX-Request')
 def enquiry_list(request):
@@ -63,6 +65,7 @@ def _detail_context(record, note_form=None):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 def enquiry_detail(request, pk):
     record = get_object_or_404(StaffEnquiry.objects.select_related('product', 'created_by', 'updated_by'), pk=pk)
@@ -71,6 +74,7 @@ def enquiry_detail(request, pk):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_http_methods(['GET', 'POST'])
 def enquiry_form(request, pk=None):
     record = get_object_or_404(StaffEnquiry, pk=pk) if pk is not None else None
@@ -110,6 +114,7 @@ def enquiry_form(request, pk=None):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_POST
 def enquiry_status(request, pk):
     form = StaffEnquiryStatusForm(request.POST)
@@ -132,6 +137,7 @@ def enquiry_status(request, pk):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_POST
 def enquiry_note(request, pk):
     form = StaffEnquiryNoteForm(request.POST)

@@ -3,12 +3,13 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
-from .models import StaffEnquiry, UsageDaily, RequestDaily
+from .models import StaffEnquiry, UsageDaily, RequestDaily, StoreSettings
 
 
 class WebsiteEnquiryTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        StoreSettings.objects.create(workflows_enabled=True)
         call_command('seed_products', stdout=StringIO())
 
     def data(self, **changes):
@@ -90,7 +91,7 @@ class WebsiteEnquiryTests(TestCase):
         self.assertNotIn('customer_name', response.context['form'].initial)
         self.assertContains(self.client.get('/'), 'Call Flower Hut')
         self.assertContains(self.client.get('/flowers/FH-002/'), 'tel:+17582845648')
-        self.assertNotContains(self.client.get('/'), 'WhatsApp')
+        self.assertContains(self.client.get('/'), 'href="/go/whatsapp/"')
 
     @override_settings(DEBUG=True)
     def test_local_demo_and_session_submission_limit(self):

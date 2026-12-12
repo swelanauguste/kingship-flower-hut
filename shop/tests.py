@@ -2,9 +2,9 @@ from decimal import Decimal
 from io import StringIO
 from urllib.parse import parse_qs, urlparse
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
-from .models import Product
+from .models import Product, StaffEnquiry, StoreSettings
 
 class StorefrontTests(TestCase):
     @classmethod
@@ -36,11 +36,25 @@ class StorefrontTests(TestCase):
         self.assertEqual(self.client.get('/', {'sort': 'not-an-order'}).status_code, 200)
 
     @override_settings(STORE_PHONE='17582845648')
-    def test_customer_actions_use_site_enquiry_and_confirmed_call_number(self):
+    def test_customer_actions_default_to_whatsapp_and_confirmed_call_number(self):
         response = self.client.get('/flowers/FH-003/')
-        self.assertContains(response, 'href="/flowers/FH-003/enquire/"')
+        self.assertContains(response, 'href="/go/whatsapp/FH-003/" target="_blank" rel="noopener noreferrer"')
+        self.assertContains(response, 'href="/go/whatsapp/" target="_blank" rel="noopener noreferrer"')
         self.assertContains(response, 'href="tel:+17582845648"')
-        self.assertNotContains(response, 'wa.me')
+        self.assertNotContains(response, 'href="/flowers/FH-003/enquire/"')
+        response = self.client.get('/', {'q': 'FH-003'}, HTTP_HX_REQUEST='true')
+        self.assertContains(response, 'href="/go/whatsapp/FH-003/" target="_blank" rel="noopener noreferrer"')
+
+    def test_disabled_enquiry_routes_redirect_get_and_reject_submissions(self):
+        for route, destination in [
+            ('/enquire/', '/go/whatsapp/'),
+            ('/flowers/FH-003/enquire/', '/go/whatsapp/FH-003/'),
+        ]:
+            with self.subTest(route=route):
+                self.assertRedirects(self.client.get(route), destination, fetch_redirect_response=False)
+                for url in (route, route + 'submit/'):
+                    self.assertEqual(self.client.post(url, {'customer_name': 'Private'}, HTTP_HX_REQUEST='true').status_code, 403)
+        self.assertFalse(StaffEnquiry.objects.exists())
 
     def test_product_detail_and_missing_product(self):
         response = self.client.get(reverse('shop:product', args=['FH-001']))
@@ -78,6 +92,46 @@ class StaffCatalogueTests(TestCase):
         cls.staff = User.objects.create_user('florist', password='test-flower-password', is_staff=True)
         cls.customer = User.objects.create_user('customer', password='test-customer-password')
         call_command('seed_products', stdout=StringIO())
+
+    def test_only_superusers_can_toggle_workflows_and_existing_records_return(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Group
+
+        url = reverse('shop:staff-store-settings')
+        manager = get_user_model().objects.create_user('feature-manager', is_staff=True)
+        manager.groups.add(Group.objects.get(name='Managers'))
+        self.assertEqual(self.client.post(url, {'workflows': 'enable'}).status_code, 302)
+        for user in (self.staff, manager):
+            self.client.force_login(user)
+            self.assertNotContains(self.client.get('/staff/'), 'Store features')
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(url, {'workflows': 'enable'}).status_code, 403)
+        self.assertFalse(StoreSettings.objects.exists())
+
+        enquiry = StaffEnquiry.objects.create(customer_name='Saved customer', product_name='Custom')
+        owner = get_user_model().objects.create_superuser('features-owner', password=None)
+        self.client.force_login(owner)
+        self.assertContains(self.client.get('/staff/'), 'Store features')
+        for label in ('>Enquiries</a>', '>Orders &amp; payments</a>', '>Staff &amp; progress</a>'):
+            self.assertNotContains(self.client.get('/staff/'), label)
+        for path in ('/staff/enquiries/', '/staff/orders/', '/staff/team/', f'/staff/team/{manager.pk}/'):
+            self.assertEqual(self.client.get(path, HTTP_HX_REQUEST='true').status_code, 403)
+        for path in (f'/staff/enquiries/{enquiry.pk}/confirm/', '/staff/orders/1/payments/', '/staff/payments/1/void/', '/staff/team/new/'):
+            self.assertEqual(self.client.post(path).status_code, 403)
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(owner)
+        self.assertEqual(csrf_client.post(url, {'workflows': 'enable'}).status_code, 403)
+        self.assertRedirects(self.client.post(url, {'workflows': 'enable'}), url)
+        self.assertContains(self.client.get('/flowers/FH-003/'), 'href="/flowers/FH-003/enquire/"')
+        self.assertContains(self.client.get('/flowers/FH-003/'), 'href="/go/whatsapp/FH-003/"')
+        self.assertEqual(self.client.get('/enquire/').status_code, 200)
+        self.assertContains(self.client.get(f'/staff/enquiries/{enquiry.pk}/'), 'Saved customer')
+        self.assertContains(self.client.get('/staff/'), '>Staff &amp; progress</a>')
+        self.assertRedirects(self.client.post(url, {'workflows': 'disable'}), url)
+        self.assertEqual(self.client.get(f'/staff/enquiries/{enquiry.pk}/').status_code, 403)
+        self.assertTrue(StaffEnquiry.objects.filter(pk=enquiry.pk).exists())
+        self.assertNotContains(self.client.get('/'), 'Submit enquiry')
 
     def flower_data(self, **changes):
         data = {'name': 'Fresh Bouquet', 'description': 'A lovely new bouquet.', 'price': '195.50', 'occasion': 'everyday', 'available': 'on', 'display_order': '0'}

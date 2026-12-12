@@ -6,12 +6,13 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
-from .models import EnquiryActivity, Product, RequestDaily, StaffEnquiry, UsageDaily
+from .models import EnquiryActivity, Product, RequestDaily, StaffEnquiry, UsageDaily, StoreSettings
 
 
 class StaffTrackingTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        StoreSettings.objects.create(workflows_enabled=True)
         call_command('seed_products', stdout=StringIO())
         User = get_user_model()
         cls.staff = User.objects.create_user('tracking-staff', is_staff=True)

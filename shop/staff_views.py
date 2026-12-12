@@ -3,13 +3,14 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.db.models import Q
+from django.http import HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.views.decorators.http import require_POST, require_http_methods
 from django.views.decorators.cache import never_cache
 from django.views.decorators.vary import vary_on_headers
 from .forms import ProductForm, StaffAuthenticationForm
-from .models import Product
+from .models import Product, StoreSettings
 
 
 class StaffLoginView(LoginView):
@@ -23,6 +24,25 @@ class StaffLoginView(LoginView):
 def staff_logout(request):
     logout(request)
     return redirect('shop:staff-login')
+
+
+@never_cache
+@staff_member_required(login_url='shop:staff-login')
+@require_http_methods(['GET', 'POST'])
+def staff_store_settings(request):
+    if not request.user.is_superuser:
+        return HttpResponseForbidden('Only a superuser can change store features.')
+
+    if request.method == 'POST':
+        action = request.POST.get('workflows')
+        if action not in ('enable', 'disable'):
+            return HttpResponseBadRequest('Choose whether to enable or disable in-app workflows.')
+        enabled = action == 'enable'
+        StoreSettings.objects.update_or_create(pk=1, defaults={'workflows_enabled': enabled})
+        messages.success(request, 'In-app workflows enabled.' if enabled else 'In-app workflows disabled.')
+        return redirect('shop:staff-store-settings')
+
+    return render(request, 'shop/staff/store_settings.html')
 
 
 @never_cache

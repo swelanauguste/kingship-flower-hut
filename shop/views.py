@@ -8,6 +8,7 @@ from .models import Product
 from .seo import homepage_seo, product_seo, absolute
 from django.conf import settings
 from django.urls import reverse
+from urllib.parse import urlencode
 
 
 @require_safe
@@ -43,17 +44,25 @@ def product_detail(request, code):
 
 @require_safe
 def whatsapp_product(request, code):
-    # Keep saved legacy links useful, without opening external messaging.
     product = get_object_or_404(Product, code=code, available=True)
-    response = redirect(product.enquiry_url)
-    response['Cache-Control'] = 'no-store'
-    return response
+    product_url = absolute(reverse('shop:product', args=[product.code]))
+    return _whatsapp_redirect(
+        f'Hi Flower Hut! I’d like to enquire about item {product.code} — '
+        f'{product.name} (EC${product.price:.2f}). Is it available?\n\n'
+        f'{product_url}'
+    )
 
 
 @require_safe
 def whatsapp_general(request):
-    response = redirect('shop:general-enquiry')
+    return _whatsapp_redirect('Hi Flower Hut! I’d love some help choosing flowers.')
+
+
+def _whatsapp_redirect(message):
+    query = urlencode({'text': f'[Flower Hut website enquiry]\n{message}'})
+    response = redirect(f'https://wa.me/{settings.WHATSAPP_NUMBER}?{query}')
     response['Cache-Control'] = 'no-store'
+    response['X-Robots-Tag'] = 'noindex, nofollow'
     return response
 
 

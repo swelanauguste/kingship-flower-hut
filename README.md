@@ -1,6 +1,6 @@
 # Flower Hut
 
-A Django storefront with Alpine.js interactions and HTMX catalogue filtering. Customers submit enquiries online or call Flower Hut. Staff confirm orders and record manual payments; there is no online payment processing.
+A Django storefront with Alpine.js interactions and HTMX catalogue filtering. Customers enquire on WhatsApp or call Flower Hut. An optional in-app workflow lets staff handle website enquiries, confirm orders and record manual payments.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ python manage.py createsuperuser
 
 Sign in at http://127.0.0.1:8000/admin/ to add arrangements, upload photos, edit descriptions and prices, set occasion, and manage availability. Mark one available product as featured to use it in the homepage hero. New products appear automatically. A product without a photo shows a flower placeholder. Product names and descriptions were drafted from the reference photos and can be edited.
 
-Customers can call **+1 758 284 5648** or submit an enquiry on the website. Staff confirm availability, the agreed total and collection/delivery arrangements before creating an order.
+Customers can reach Flower Hut at **+1 758 284 5648** on WhatsApp or by phone. A flower’s WhatsApp link prefills the item code, name and price.
 
 ## Verify
 
@@ -36,7 +36,7 @@ Alpine.js 3.14.9 and HTMX 2.0.4 are bundled locally in `static/vendor/` (MIT / Z
 
 ## Production configuration
 
-Set `DJANGO_DEBUG=false`, a random `DJANGO_SECRET_KEY`, and comma-separated `DJANGO_ALLOWED_HOSTS`. `WHATSAPP_NUMBER` defaults to `17582845648` and accepts international digits without `+` or spaces. Run `python manage.py collectstatic` and configure your Django-capable host to serve static files and persistent uploaded media. Use HTTPS and a production WSGI server with `config.wsgi:application`; Django’s development server is for local use. Back up the database and uploaded photos. No admin account or password is seeded.
+Set `DJANGO_DEBUG=false`, a random `DJANGO_SECRET_KEY`, and comma-separated `DJANGO_ALLOWED_HOSTS`. `WHATSAPP_NUMBER` accepts international digits without `+` or spaces and defaults to `STORE_PHONE` (`17582845648` by default). Run `python manage.py collectstatic` and configure your Django-capable host to serve static files and persistent uploaded media. Use HTTPS and a production WSGI server with `config.wsgi:application`; Django’s development server is for local use. Back up the database and uploaded photos. No admin account or password is seeded.
 
 ## Staff area
 
@@ -50,7 +50,7 @@ To set up the owner account, run:
 python manage.py createsuperuser
 ```
 
-The owner can sign in at `/staff/` and `/admin/`. To add employees, open **Staff & progress → Add staff** at `/staff/team/`. Superusers can choose **Staff** or **Manager** when creating an account. To promote an existing employee, use **Admin → Users**, enable **Active** and **Staff status**, and add them to the **Managers** group. Every active staff account can manage the full flower catalogue through `/staff/`; Django admin access to other models still requires their corresponding permissions. Removing Staff status revokes catalogue management access. There is no public staff registration. Staff sessions can be ended with **Sign out**.
+The owner can sign in at `/staff/` and `/admin/`. When in-app workflows are enabled, add employees under **Staff & progress → Add staff** at `/staff/team/`. Superusers can choose **Staff** or **Manager** when creating an account. To promote an existing employee, use **Admin → Users**, enable **Active** and **Staff status**, and add them to the **Managers** group. Every active staff account can manage the full flower catalogue through `/staff/`; Django admin access to other models still requires their corresponding permissions. Removing Staff status revokes catalogue management access. There is no public staff registration. Staff sessions can be ended with **Sign out**.
 
 After updating an existing installation, run `python manage.py migrate` before starting the server. This reserves existing item numbers before automatic numbering begins.
 
@@ -102,19 +102,25 @@ python manage.py update_geoip
 
 Local loopback/private requests show unknown locations. Do not trust arbitrary forwarded headers to simulate real visitors.
 
-## Website enquiries, orders and manual payments (local)
+## Website enquiries, orders and manual payments
 
-Customers choose **Submit enquiry** on a flower, or visit `/enquire/` for a custom request. The form collects name, phone, quantity, preferred date, collection/delivery area, card message and optional request notes. Review and edit are private POST requests. Only the final **Submit enquiry** saves a staff record and displays its `ENQ-00001` reference. This does not reserve flowers or confirm an order. **Call Flower Hut** uses `tel:+17582845648` (configurable with `STORE_PHONE`). Legacy WhatsApp links redirect to the website; no customer messaging is sent.
+In-app workflows start disabled. After the client has paid, sign in as a superuser and choose **Store features → Enable in-app workflows** at `/staff/settings/`. This opens website enquiries, staff enquiries, orders and manual payment records, and Staff & progress. The switch saves to the database and can be turned off again without losing records. WhatsApp enquiries and catalogue management are available in both modes.
+
+With workflows enabled, customers choose **Submit enquiry** on a flower or visit `/enquire/` for a custom request. The form collects name, phone, quantity, preferred date, collection/delivery area, card message and optional request notes. Review and edit are private POST requests. Only the final **Submit enquiry** saves a staff record and displays its `ENQ-00001` reference. Staff confirm availability and the order with the customer.
 
 Essential sessions bind submission keys to the browser, prevent repeat submissions and keep confirmation references private. CSRF, a hidden spam trap and a five-submissions-per-session/hour limit protect the form. This is basic abuse protection; a fresh session can bypass the limit. Enquiry contents do not enter anonymous analytics. The usage dashboard counts successful submissions rather than historic WhatsApp opens and remains superuser-only.
 
 Active staff use `/staff/enquiries/` to follow up website, phone and in-person requests. The default queue excludes enquiries already converted to orders; All enquiries retains them. Notes and revision-checked edits keep an actor/time history. Existing enquiries and their statuses remain intact after migration; they are never automatically treated as orders or paid.
 
-From an enquiry, **Confirm & create order** requires a customer phone number, agreed date, total including delivery, full delivery address for delivery, and explicit availability/contact/price confirmation. Conversion is atomic and creates exactly one `ORD-00001` per enquiry. Order details are snapshots: catalogue or enquiry edits do not change the agreement. For a changed agreement, preserve the old order, record the reason, and create a new enquiry/order.
+From an enquiry, **Confirm & create order** requires a customer phone number, agreed date, flowers subtotal, and explicit availability/contact/price confirmation. For delivery, enter the full address and the fee agreed for that location. Enter `0` for free delivery. The app adds the fee to the subtotal and uses the total for payment tracking. Existing orders retain their original totals. Conversion is atomic and creates exactly one `ORD-00001` per enquiry. Order details are snapshots: catalogue or enquiry edits do not change the agreement. For a changed agreement, preserve the old order, record the reason, and create a new enquiry/order.
 
 `/staff/orders/` supports customer/item/reference search, order status filters, payment balance filters and pagination. Order statuses are **Confirmed → Preparing → Ready → Completed**, or **Cancelled** with a required reason. Staff can adjust preparation stages; closed orders cannot be reopened. Order status and payment status are independent: an order may be confirmed with a deposit or completed with a balance outstanding.
 
 Record money already received using **Cash**, **Bank transfer** or **Other**, with date, receipt/reference and notes. Amounts use decimal EC dollars. Positive payments up to the current balance are accepted, including deposits; negative, future-dated, duplicate, stale or excess payments are rejected. Payments can be added after completion to settle an outstanding balance, but not after cancellation. No funds are collected or transferred. There is no payment edit/delete action.
+
+When staff confirm an order with a valid customer phone number, the app opens a WhatsApp draft in a new tab. The draft includes the order reference, flowers, collection or delivery date, any recorded delivery fee, agreed total, payment received, current balance and a customer tracking link. Staff review and send the draft in WhatsApp. They can reopen it from **Send order confirmation on WhatsApp** on the order page.
+
+Customers with the tracking link can see the order’s current status and scheduled collection or delivery date without signing in. The page omits customer contact details, addresses, payments and notes. The tracking page is available while in-app workflows are enabled.
 
 Superusers can void a **recording error** with a reason; the original amount, method, reference, actor and date stay visible alongside the correction and approver. This is not a refund. Cancellation does not erase receipts or return money; cancelled orders with receipts show a refund-review notice. Actual refunds and numbered invoices/PDFs are the next phase and are not implemented in this release. Do not use payment voids to represent returned money. Do not record card numbers or bank credentials in notes.
 
@@ -128,9 +134,9 @@ python manage.py seed_orders
 python manage.py runserver 8009
 ```
 
-Use an existing active staff account (or create one with `python manage.py createsuperuser`). The order seed adds three clearly labelled fictional examples: unpaid, partially paid and paid. It preserves records when rerun and refuses production (`DJANGO_DEBUG=false`). No real customer contact numbers are seeded. To test conversion yourself, add a fictional test phone to an unconverted demo enquiry. `/flowers/FH-002/enquire/?demo=collection` or `?demo=delivery` prefills a local form only with DEBUG enabled; the final submission still requires an explicit click.
+Enable the workflows from **Store features** using an existing superuser or one created with `python manage.py createsuperuser`. The order seed adds three clearly labelled fictional examples: unpaid, partially paid and paid. It preserves records when rerun and refuses production (`DJANGO_DEBUG=false`). No real customer contact numbers are seeded. To test conversion yourself, add a fictional test phone to an unconverted demo enquiry. `/flowers/FH-002/enquire/?demo=collection` or `?demo=delivery` prefills a local form only with DEBUG enabled; the final submission still requires an explicit click.
 
-Migration `0006` adds website submission metadata and the order/payment tables without removing existing data. Apply it locally before testing. Production deployment must back up SQLite and uploads, rebuild the image, and run migrations using the existing deployment process; never seed demo records in production. This feature is local until explicitly deployed.
+Migration `0009` adds the workflow setting and preserves existing records. The Docker entrypoint applies migrations on startup. Follow the existing backup and rebuild procedure for production and keep demo records local.
 
 Customer enquiries, order agreements, payment receipts and history are private staff records included in database backups. They are separate from anonymous usage analytics and are not pruned by the 90-day analytics retention job. Staff pages require active staff access and use no-store/noindex responses. History is retained by the application; it is not a tamper-proof accounting ledger for database administrators.
 

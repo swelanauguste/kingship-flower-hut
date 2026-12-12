@@ -6,7 +6,7 @@ from django.utils.html import strip_tags
 from django.utils.safestring import mark_safe
 
 HOME_TITLE = 'Flower Hut | Flowers & Gift Arrangements in Saint Lucia'
-HOME_DESCRIPTION = 'Find a thoughtful flower arrangement for birthdays, celebrations, romance and just because. Browse Flower Hut in Saint Lucia and submit an enquiry online or call us.'
+HOME_DESCRIPTION = 'Find a thoughtful flower arrangement for birthdays, celebrations, romance and just because. Browse Flower Hut in Saint Lucia and enquire on WhatsApp or call us.'
 
 
 def absolute(path='/'):

@@ -1,14 +1,22 @@
 import uuid
+from urllib.parse import urlencode
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
+from .seo import absolute
+from .workflows import staff_workflow_required, workflows_enabled
 from .forms import OrderConfirmationForm, OrderStatusForm, PaymentForm, PaymentVoidForm
 from .models import EnquiryActivity, StaffEnquiry, Order, OrderActivity, Payment, PaymentVoid
 
@@ -19,8 +27,39 @@ def _context(order, payment_form=None, status_form=None):
         'payments': order.payments.select_related('recorded_by', 'void__approved_by'), 'activity': order.activity.select_related('actor')}
 
 
+def _confirmation_result(request, order, *, created=False):
+    order_url = reverse('shop:staff-order-detail', args=[order.pk])
+    if request.method == 'POST' and request.headers.get('Accept') == 'application/json':
+        draft = _whatsapp_confirmation_url(request, order) if created and order.whatsapp_number else None
+        return JsonResponse({'order_url': order_url, 'whatsapp_url': draft})
+    return redirect(order_url)
+
+
+@never_cache
+@require_safe
+def order_tracking(request, token):
+    if not workflows_enabled(request):
+        return HttpResponseNotFound('Order tracking is unavailable.')
+    order = get_object_or_404(
+        Order.objects.only('status', 'preferred_date', 'fulfilment'),
+        tracking_token=token,
+    )
+    response = render(request, 'shop/order_tracking.html', {
+        'reference': order.reference,
+        'status': order.get_status_display(),
+        'preferred_date': order.preferred_date,
+        'fulfilment': order.get_fulfilment_display(),
+        'cancelled': order.status == Order.Status.CANCELLED,
+        'seo': {'title': 'Order status | Flower Hut', 'robots': 'noindex, nofollow'},
+    })
+    response['X-Robots-Tag'] = 'noindex, nofollow'
+    response['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 def order_list(request):
     orders = Order.objects.select_related('enquiry')
@@ -51,15 +90,17 @@ def order_list(request):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_http_methods(['GET', 'POST'])
 def convert_enquiry(request, pk):
     with transaction.atomic():
         enquiry = get_object_or_404(StaffEnquiry.objects.select_for_update(), pk=pk)
         existing = Order.objects.filter(enquiry=enquiry).first()
         if existing:
-            return redirect('shop:staff-order-detail', pk=existing.pk)
+            return _confirmation_result(request, existing)
         form = OrderConfirmationForm(request.POST if request.method == 'POST' else None, initial={
-            'revision': enquiry.revision, 'agreed_total': enquiry.quoted_total,
+            'revision': enquiry.revision,
+            'flowers_subtotal': enquiry.quoted_total if enquiry.fulfilment == StaffEnquiry.Fulfilment.COLLECTION else None,
             'preferred_date': enquiry.preferred_date, 'fulfilment': enquiry.fulfilment, 'delivery_address': enquiry.delivery_area})
         if request.method == 'POST' and form.is_valid():
             if enquiry.status in ['cancelled', 'completed']:
@@ -72,7 +113,7 @@ def convert_enquiry(request, pk):
                 data = form.cleaned_data
                 order = Order.objects.create(enquiry=enquiry, created_by=request.user,
                     **{name: getattr(enquiry, name) for name in ['customer_name', 'customer_phone', 'product_code', 'product_name', 'quantity', 'card_message', 'request_details']},
-                    **{name: data[name] for name in ['agreed_total', 'preferred_date', 'fulfilment', 'delivery_address']})
+                    **{name: data[name] for name in ['agreed_total', 'preferred_date', 'fulfilment', 'delivery_address', 'delivery_fee']})
                 OrderActivity.objects.create(order=order, actor=request.user, body=f'Confirmed from {enquiry.reference}. Agreed total EC${order.agreed_total:.2f}. Availability and arrangements confirmed.')
                 enquiry.status = 'confirmed'
                 enquiry.revision += 1
@@ -80,12 +121,13 @@ def convert_enquiry(request, pk):
                 enquiry.save(update_fields=['status', 'revision', 'updated_by', 'updated_at'])
                 EnquiryActivity.objects.create(enquiry=enquiry, actor=request.user, kind='updated', body=f'Converted to {order.reference}. Preparation and payments are tracked on the order.')
                 messages.success(request, f'{order.reference} confirmed.')
-                return redirect('shop:staff-order-detail', pk=order.pk)
+                return _confirmation_result(request, order, created=True)
     return render(request, 'shop/staff/order_confirm.html', {'enquiry': enquiry, 'form': form})
 
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_safe
 def order_detail(request, pk):
     return render(request, 'shop/staff/order_detail.html', _context(get_object_or_404(Order.objects.select_related('enquiry'), pk=pk)))
@@ -93,6 +135,49 @@ def order_detail(request, pk):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
+@require_POST
+def order_whatsapp_confirmation(request, pk):
+    order = get_object_or_404(Order, pk=pk)
+    number = order.whatsapp_number
+    if order.status == Order.Status.CANCELLED or not number:
+        messages.error(request, 'Check the order status and customer’s international phone number before opening WhatsApp.')
+        return redirect('shop:staff-order-detail', pk=pk)
+
+    response = redirect(_whatsapp_confirmation_url(request, order))
+    response['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+def _whatsapp_confirmation_url(request, order):
+    tracking_url = request.build_absolute_uri(order.tracking_path) if settings.DEBUG else absolute(order.tracking_path)
+    received = order.paid_total
+    balance = order.agreed_total - received
+    date = date_format(order.preferred_date, 'j F Y')
+    lines = [
+        f'Hi {order.customer_name}, Flower Hut has confirmed your order {order.reference}.',
+        f'Flowers: {order.product_name} × {order.quantity}',
+        f'{order.get_fulfilment_display()}: {date}',
+    ]
+    if order.delivery_fee is not None:
+        lines.extend([
+            f'Flowers subtotal: EC${order.flowers_subtotal:.2f}',
+            f'Delivery fee: EC${order.delivery_fee:.2f}',
+        ])
+    lines.extend([
+        f'Agreed total: EC${order.agreed_total:.2f}',
+        f'Payment received: EC${received:.2f}',
+        f'Balance due: EC${balance:.2f}',
+        '',
+        f'Track your order: {tracking_url}',
+    ])
+    query = urlencode({'text': '\n'.join(lines)})
+    return f'https://wa.me/{order.whatsapp_number}?{query}'
+
+
+@never_cache
+@staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_POST
 def order_status(request, pk):
     form = OrderStatusForm(request.POST)
@@ -121,6 +206,7 @@ def order_status(request, pk):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_POST
 def record_payment(request, pk):
     form = PaymentForm(request.POST)
@@ -155,6 +241,7 @@ def record_payment(request, pk):
 
 @never_cache
 @staff_member_required(login_url='shop:staff-login')
+@staff_workflow_required
 @require_http_methods(['GET', 'POST'])
 def void_payment(request, pk):
     if not request.user.is_superuser:

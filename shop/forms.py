@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
@@ -173,18 +175,42 @@ class CustomerEnquiryForm(EnquiryForm):
 
 class OrderConfirmationForm(forms.Form):
     revision = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
-    agreed_total = forms.DecimalField(max_digits=9, decimal_places=2, min_value=0, label='Agreed total (EC$)', help_text='Include all flowers and any delivery charge.')
     preferred_date = forms.DateField(label='Agreed collection / delivery date', widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
-    fulfilment = forms.ChoiceField(choices=StaffEnquiry.Fulfilment.choices)
+    fulfilment = forms.ChoiceField(choices=StaffEnquiry.Fulfilment.choices, widget=forms.Select(attrs={'x-model': 'fulfilment'}))
     delivery_address = forms.CharField(required=False, max_length=1000, widget=forms.Textarea(attrs={'rows': 3}), help_text='Full delivery address and directions, confirmed with the customer.')
+    flowers_subtotal = forms.DecimalField(
+        max_digits=9, decimal_places=2, min_value=0, label='Flowers subtotal (EC$)',
+        help_text='Enter the agreed price for all flowers in this order, before delivery.',
+        widget=forms.NumberInput(attrs={'x-model': 'subtotal'}),
+    )
+    delivery_fee = forms.DecimalField(
+        required=False, max_digits=9, decimal_places=2, min_value=0, label='Delivery fee (EC$)',
+        help_text='Enter the agreed fee for this address. Use 0 for free delivery.',
+        widget=forms.NumberInput(attrs={
+            'x-model': 'fee', ':disabled': "fulfilment !== 'delivery'", ':required': "fulfilment === 'delivery'",
+        }),
+    )
     availability_confirmed = forms.BooleanField(label='I have confirmed availability, contact details and the agreed price with the customer.')
 
     def clean(self):
         data = super().clean()
-        if data.get('fulfilment') == 'delivery' and not data.get('delivery_address'):
-            self.add_error('delivery_address', 'Confirm the full delivery address.')
-        if data.get('fulfilment') == 'collection':
+        fulfilment = data.get('fulfilment')
+        if fulfilment == StaffEnquiry.Fulfilment.DELIVERY:
+            if not data.get('delivery_address'):
+                self.add_error('delivery_address', 'Confirm the full delivery address.')
+            if 'delivery_fee' in data and data['delivery_fee'] is None:
+                self.add_error('delivery_fee', 'Enter a delivery fee or 0 for free delivery.')
+        elif fulfilment == StaffEnquiry.Fulfilment.COLLECTION:
             data['delivery_address'] = ''
+            data['delivery_fee'] = None
+
+        subtotal = data.get('flowers_subtotal')
+        if subtotal is not None:
+            total = subtotal + (data.get('delivery_fee') or Decimal('0.00'))
+            if total > Decimal('9999999.99'):
+                self.add_error(None, 'The total including delivery must be EC$9,999,999.99 or less.')
+            else:
+                data['agreed_total'] = total
         return data
 
 

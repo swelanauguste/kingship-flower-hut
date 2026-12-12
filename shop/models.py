@@ -1,9 +1,18 @@
+from uuid import uuid4
 from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.db.models import F
 from django.templatetags.static import static
+
+class StoreSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    workflows_enabled = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='single_store_settings')]
+
 
 class ProductCodeSequence(models.Model):
     """Keep allocated item numbers even after a product is deleted."""
@@ -208,6 +217,7 @@ class Order(models.Model):
         CANCELLED = 'cancelled', 'Cancelled'
 
     enquiry = models.OneToOneField(StaffEnquiry, on_delete=models.PROTECT, related_name='order')
+    tracking_token = models.UUIDField(default=uuid4, unique=True, editable=False)
     customer_name = models.CharField(max_length=120)
     customer_phone = models.CharField(max_length=20)
     product_code = models.CharField(max_length=24, blank=True)
@@ -219,6 +229,7 @@ class Order(models.Model):
     card_message = models.TextField(max_length=500, blank=True)
     request_details = models.TextField(max_length=2000, blank=True)
     agreed_total = models.DecimalField(max_digits=9, decimal_places=2, validators=[MinValueValidator(0)])
+    delivery_fee = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.CONFIRMED, db_index=True)
     revision = models.PositiveIntegerField(default=1, editable=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
@@ -226,11 +237,35 @@ class Order(models.Model):
 
     class Meta:
         ordering = ['preferred_date', '-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(agreed_total__gte=0), name='order_total_nonnegative')]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(agreed_total__gte=0), name='order_total_nonnegative'),
+            models.CheckConstraint(
+                condition=models.Q(delivery_fee__isnull=True) | models.Q(
+                    fulfilment='delivery', delivery_fee__gte=0, delivery_fee__lte=F('agreed_total'),
+                ),
+                name='order_delivery_fee_within_total',
+            ),
+        ]
 
     @property
     def reference(self):
         return f'ORD-{self.pk:05d}'
+
+    @property
+    def tracking_path(self):
+        from django.urls import reverse
+        return reverse('shop:order-tracking', args=[self.tracking_token])
+
+    @property
+    def flowers_subtotal(self):
+        return self.agreed_total - (self.delivery_fee or Decimal('0.00'))
+
+    @property
+    def whatsapp_number(self):
+        digits = self.customer_phone.removeprefix('+')
+        if digits.isascii() and digits.isdigit() and 8 <= len(digits) <= 15 and not digits.startswith('0'):
+            return digits
+        return ''
 
     @property
     def paid_total(self):

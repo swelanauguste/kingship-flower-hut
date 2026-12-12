@@ -3,12 +3,13 @@ from django.contrib.auth.models import Group
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from .models import EnquiryActivity, Order, OrderActivity, StaffEnquiry
+from .models import EnquiryActivity, Order, OrderActivity, StaffEnquiry, StoreSettings
 
 
 class TeamTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        StoreSettings.objects.create(workflows_enabled=True)
         User = get_user_model()
         cls.owner = User.objects.create_superuser('owner', password='OwnerPass!46')
         cls.manager = User.objects.create_user('manager', is_staff=True)
