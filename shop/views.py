@@ -4,6 +4,7 @@ from django.views.decorators.vary import vary_on_headers
 from django.db import connection
 from django.http import JsonResponse, HttpResponse
 from django.views.decorators.http import require_safe
+from .analytics import record_usage
 from .models import Product
 from .seo import homepage_seo, product_seo, absolute
 from django.conf import settings
@@ -47,22 +48,29 @@ def whatsapp_product(request, code):
     product = get_object_or_404(Product, code=code, available=True)
     product_url = absolute(reverse('shop:product', args=[product.code]))
     return _whatsapp_redirect(
+        request,
         f'Hi Flower Hut! I’d like to enquire about item {product.code} — '
         f'{product.name} (EC${product.price:.2f}). Is it available?\n\n'
-        f'{product_url}'
+        f'{product_url}',
+        product_code=product.code,
     )
 
 
 @require_safe
 def whatsapp_general(request):
-    return _whatsapp_redirect('Hi Flower Hut! I’d love some help choosing flowers.')
+    return _whatsapp_redirect(request, 'Hi Flower Hut! I’d love some help choosing flowers.')
 
 
-def _whatsapp_redirect(message):
+def _whatsapp_redirect(request, message, product_code=''):
     query = urlencode({'text': f'[Flower Hut website enquiry]\n{message}'})
     response = redirect(f'https://wa.me/{settings.WHATSAPP_NUMBER}?{query}')
     response['Cache-Control'] = 'no-store'
     response['X-Robots-Tag'] = 'noindex, nofollow'
+    if (request.method == 'GET'
+            and 'prefetch' not in request.headers.get('Sec-Purpose', '').lower()
+            and 'prefetch' not in request.headers.get('Purpose', '').lower()):
+        event = 'whatsapp_product' if product_code else 'whatsapp_general'
+        record_usage(request, event, product_code)
     return response
 
 

@@ -105,9 +105,12 @@ class UsageAndAccessTests(TestCase):
         self.assertIn(f'item {product.code} — {product.name} (EC${product.price:.2f})', message)
         self.assertEqual(message.splitlines()[-1], 'https://flowers.example/flowers/FH-002/')
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
-        self.assertFalse(UsageDaily.objects.exists())
+        row = UsageDaily.objects.get()
+        self.assertEqual((row.event, row.product_code, row.count), ('whatsapp_product', 'FH-002', 1))
         Product.objects.filter(code='FH-002').update(available=False)
-        self.assertEqual(self.client.get('/go/whatsapp/FH-002/').status_code, 404)
+        self.assertEqual(self.client.get('/go/whatsapp/FH-002/', HTTP_USER_AGENT=BROWSER).status_code, 404)
+        row.refresh_from_db()
+        self.assertEqual(row.count, 1)
 
     @override_settings(WHATSAPP_NUMBER='17582845648')
     def test_general_whatsapp_enquiry_has_no_open_redirect(self):
@@ -117,6 +120,15 @@ class UsageAndAccessTests(TestCase):
         message = parse_qs(destination.query)['text'][0]
         self.assertTrue(message.startswith('[Flower Hut website enquiry]\n'))
         self.assertIn('help choosing flowers', message)
+        row = UsageDaily.objects.get()
+        self.assertEqual((row.event, row.product_code, row.count), ('whatsapp_general', '', 1))
+
+    def test_whatsapp_head_and_prefetch_requests_do_not_count_as_clicks(self):
+        for path in ('/go/whatsapp/', '/go/whatsapp/FH-002/'):
+            self.assertEqual(self.client.head(path, HTTP_USER_AGENT=BROWSER).status_code, 302)
+            for header in ('HTTP_SEC_PURPOSE', 'HTTP_PURPOSE'):
+                response = self.client.get(path, HTTP_USER_AGENT=BROWSER, **{header: 'prefetch'})
+                self.assertEqual(response.status_code, 302)
         self.assertFalse(UsageDaily.objects.exists())
 
     def test_search_records_counts_and_categories_without_raw_text(self):
@@ -133,6 +145,7 @@ class UsageAndAccessTests(TestCase):
             self.client.get('/go/whatsapp/', **headers)
         self.client.force_login(self.staff)
         self.client.get('/', HTTP_USER_AGENT=BROWSER)
+        self.client.get('/go/whatsapp/', HTTP_USER_AGENT=BROWSER)
         self.assertEqual(UsageDaily.objects.count(), 0)
 
     def test_insights_are_superuser_only_including_htmx(self):
@@ -153,15 +166,25 @@ class UsageAndAccessTests(TestCase):
 
     def test_superuser_dashboard_totals_and_monitor_status(self):
         self.client.get('/flowers/FH-001/', HTTP_USER_AGENT=BROWSER)
+        for path in ('/go/whatsapp/', '/go/whatsapp/FH-001/', '/go/whatsapp/FH-001/'):
+            self.client.get(path, HTTP_USER_AGENT=BROWSER)
+        UsageDaily.objects.create(day=timezone.localdate() - timedelta(days=7), event='whatsapp_general',
+                                  source='Direct / unknown', device='Mobile', count=5)
         UsageDaily.objects.create(day=timezone.localdate(), event='enquiry_submitted', product_code='FH-001', source='Direct / unknown', device='Mobile', count=1)
         MonitorCheck.objects.create(checked_at=timezone.now(), healthy=True, duration_ms=120, status_code=200)
         self.client.force_login(self.owner)
         response = self.client.get('/staff/insights/?days=7')
         self.assertEqual(response.context['views'], 1)
         self.assertEqual(response.context['enquiry_submissions'], 1)
+        self.assertEqual(response.context['whatsapp_clicks'], 3)
         self.assertEqual(response.context['uptime'], 100)
-        self.assertEqual(response.context['popular'][0]['product_code'], 'FH-001')
-        self.assertContains(response, 'Requests, not confirmed orders')
+        flower = response.context['popular'][0]
+        self.assertEqual((flower['product_code'], flower['whatsapp_clicks'], flower['enquiry_submissions']),
+                         ('FH-001', 2, 1))
+        self.assertContains(response, 'WhatsApp enquiry clicks')
+        self.assertContains(response, 'Website form submissions')
+        response = self.client.get('/staff/insights/?days=30', HTTP_HX_REQUEST='true')
+        self.assertEqual(response.context['whatsapp_clicks'], 8)
 
     def test_metrics_storage_failure_does_not_break_the_shop(self):
         with patch('shop.analytics.RequestDaily.objects.get_or_create', side_effect=OperationalError('locked')):
@@ -181,6 +204,7 @@ class UsageAndAccessTests(TestCase):
     @override_settings(INSIGHTS_ENABLED=False)
     def test_usage_collection_can_be_disabled(self):
         self.client.get('/', HTTP_USER_AGENT=BROWSER)
+        self.assertEqual(self.client.get('/go/whatsapp/', HTTP_USER_AGENT=BROWSER).status_code, 302)
         self.assertEqual(UsageDaily.objects.count(), 0)
         self.assertEqual(RequestDaily.objects.count(), 0)
 
